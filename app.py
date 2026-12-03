@@ -3,7 +3,7 @@ import urllib.request, urllib.error
 from collections import deque
 from urllib.parse import urlparse
 from concurrent.futures import ThreadPoolExecutor
-from flask import Flask, jsonify, render_template, render_template_string, request, session, redirect, abort
+from flask import Flask, jsonify, render_template, request, session, redirect, abort
 from dotenv import load_dotenv
 from extensions import db, migrate
 from models import Artist, Album, Collection, CollectionItem, RandomEntry, Experiment, SiteSetting
@@ -229,17 +229,6 @@ def guard():
     return redirect("/login")
 
 
-LOGIN = """<!doctype html><html lang="es"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Entrar</title>
-<style>body{font-family:system-ui,sans-serif;background:#0A101C;color:#E8EEF8;display:grid;place-items:center;min-height:100vh;margin:0}
-form{display:grid;gap:12px;width:min(320px,88vw)}h1{font-size:22px;margin:0 0 4px}
-input,button{padding:14px;border-radius:10px;border:1px solid #1E2A40;font-size:16px}
-input{background:#111A2B;color:inherit}button{background:#4C8DFF;color:#06122B;font-weight:700;border:0;cursor:pointer}
-p{color:#F5B544;margin:0;font-size:14px}</style>
-<form method="post"><h1>ST Monitor</h1>{% if err %}<p>Contraseña incorrecta</p>{% endif %}
-<input type="password" name="password" placeholder="Contraseña" autofocus required><button>Entrar</button></form>"""
-
-
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if not PASSWORD:
@@ -251,8 +240,8 @@ def login():
             session["ok"] = True
             session.permanent = True
             return redirect("/private")
-        return render_template_string(LOGIN, err=True), 401
-    return render_template_string(LOGIN, err=False)
+        return render_template("login.html", err=True), 401
+    return render_template("login.html", err=False)
 
 
 @app.route("/")
@@ -464,14 +453,15 @@ def logout():
 def manifest():
     icons = [{"src": f"/static/icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png", "purpose": "any maskable"} for n in (192, 512)]
     return jsonify(name="ST Monitor", short_name="ST Monitor", start_url="/", display="standalone",
-                   background_color="#0A101C", theme_color="#2563EB", lang="es", icons=icons)
+                   background_color="#212123", theme_color="#212123", lang="es", icons=icons)
 
 
+# Red primero y caché solo como respaldo: un cambio de CSS, JS o logo se ve de inmediato.
 SW = """self.addEventListener('install',()=>self.skipWaiting());
-self.addEventListener('activate',e=>e.waitUntil(clients.claim()));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!=='st-v3').map(n=>caches.delete(n)))).then(()=>clients.claim())));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);
 if(e.request.method!=='GET'||u.origin!==location.origin||!u.pathname.startsWith('/static/'))return;
-e.respondWith(caches.open('st-v1').then(async c=>(await c.match(e.request))||fetch(e.request).then(r=>{c.put(e.request,r.clone());return r})))});"""
+e.respondWith(caches.open('st-v3').then(c=>fetch(e.request).then(r=>{if(r.ok)c.put(e.request,r.clone());return r}).catch(async x=>{const m=await c.match(e.request);if(m)return m;throw x})))});"""
 
 
 @app.route("/sw.js")

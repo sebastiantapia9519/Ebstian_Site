@@ -49,7 +49,7 @@
       case 'date': write(new Date().toString()); break;
       case 'music': goTo('music'); write('Opening the soundtrack...'); break;
       case 'artists':
-        ['José Madero', 'PXNDX', 'Simple Plan', 'Serbia', 'Nunca Jamás', 'No Te Va Gustar', 'Sabino', 'Genitallica', 'Imagine Dragons', 'Love of Lesbian', 'Los Caligaris'].forEach((artist, index) => write(`${String(index + 1).padStart(2, '0')}  ${artist}`));
+        document.querySelectorAll('.artist-row strong').forEach(artist => write(`  ${artist.textContent}`));
         break;
       case 'collections': goTo('collections'); write('Opening the archive...'); break;
       case 'experiments': case 'lab': goTo('lab'); write('Entering the lab...'); break;
