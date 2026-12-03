@@ -1,7 +1,7 @@
 """Database models for Ebstian's personal content.
 
-ST Monitor configuration intentionally remains in sites.json for now.
-These models are reserved for the new public content and its future admin UI.
+ST Monitor keeps its site list in SiteSetting (key "monitor_sites").
+The other models are reserved for the public content and its future admin UI.
 """
 from datetime import datetime, timezone
 

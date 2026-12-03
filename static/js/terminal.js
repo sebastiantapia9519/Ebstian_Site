@@ -1,4 +1,4 @@
-/* Ebstian Shell — a safe, client-side command interpreter. */
+/* Ebstian terminal: a safe, client-side command interpreter. */
 (() => {
   const form = document.querySelector('#terminal-form');
   const input = document.querySelector('#terminal-input');
@@ -6,16 +6,25 @@
   const clearButton = document.querySelector('#terminal-clear');
   if (!form || !input || !output) return;
 
-  const commandNames = ['help', 'about', 'whoami', 'date', 'music', 'artists', 'collections', 'experiments', 'random', 'login', 'open', 'echo', 'clear'];
+  const descriptions = {
+    ayuda: 'muestra los comandos', sobre: 'qué es este lugar', quiensoy: '¿quién anda por aquí?',
+    fecha: 'muestra la fecha y la hora', música: 've a la música', artistas: 'lista los artistas en repetición',
+    colecciones: 've a las colecciones', experimentos: 've a los experimentos', azar: 'saca una frase al azar',
+    entrar: 'abre el panel privado', abrir: 'abre una sección (abrir música)',
+    eco: 'repite un mensaje', limpiar: 'limpia la terminal'
+  };
+  const commandNames = Object.keys(descriptions);
+  // Accents are optional, and the old English names still work.
+  const plain = text => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const aliases = {
+    help: 'ayuda', about: 'sobre', whoami: 'quiensoy', date: 'fecha', music: 'musica', artists: 'artistas',
+    collections: 'colecciones', experiments: 'experimentos', lab: 'experimentos', random: 'azar',
+    login: 'entrar', open: 'abrir', echo: 'eco', clear: 'limpiar'
+  };
+  const resolve = text => { const key = plain(text); return Object.hasOwn(aliases, key) ? aliases[key] : key; };
+  const sections = new Map([['musica', 'music'], ['experimentos', 'lab'], ['azar', 'random'], ['colecciones', 'collections'], ['sobre', 'about'], ['terminal', 'terminal']]);
   const history = [];
   let historyIndex = 0;
-  const descriptions = {
-    help: 'show available commands', about: 'a little about this place', whoami: 'who is browsing?',
-    date: 'show the current date and time', music: 'jump to the soundtrack', artists: 'list the artists in rotation',
-    collections: 'browse things worth keeping', experiments: 'enter the digital lab', random: 'find something unexpected',
-    login: 'access the private workspace', open: 'open a section (music/lab/random/collections)',
-    echo: 'repeat a message', clear: 'clear the terminal'
-  };
 
   // Always render terminal output as text; user input is never interpreted as HTML.
   const write = (text, className = '') => {
@@ -32,40 +41,39 @@
   const run = raw => {
     const normalized = raw.trim().replace(/\s+/g, ' ');
     if (!normalized) return;
-    write(`visitor@ebstian:~$ ${normalized}`, 'terminal-command-line');
+    write(`visitante@ebstian:~$ ${normalized}`, 'terminal-command-line');
     const [name, ...args] = normalized.split(' ');
     const argument = args.join(' ');
-    switch (name.toLowerCase()) {
-      case 'help':
-        write('AVAILABLE COMMANDS');
+    switch (resolve(name)) {
+      case 'ayuda':
+        write('Comandos disponibles');
         commandNames.forEach(command => write(`  ${command.padEnd(14)} ${descriptions[command]}`));
-        write('Tip: try `open music` or `open random`.');
+        write('Prueba con «abrir música» o «abrir azar».');
         break;
-      case 'about':
-        write('Ebstian is an independent corner of the internet by Sebastián.');
-        write('Developer, music listener, curious human. Built in Monterrey, MX.');
+      case 'sobre':
+        write('Ebstian es un rincón independiente de internet, hecho por Sebastián.');
+        write('Desarrollador, fan de la música y humano curioso. Hecho en Monterrey.');
         break;
-      case 'whoami': write('visitor — curious human, currently browsing ebstian.com.'); break;
-      case 'date': write(new Date().toString()); break;
-      case 'music': goTo('music'); write('Opening the soundtrack...'); break;
-      case 'artists':
+      case 'quiensoy': write('Visitante: humano curioso, navegando en ebstian.com.'); break;
+      case 'fecha': write(new Date().toLocaleString('es-MX', { dateStyle: 'full', timeStyle: 'short' })); break;
+      case 'musica': goTo('music'); write('Abriendo la música...'); break;
+      case 'artistas':
         document.querySelectorAll('.artist-row strong').forEach(artist => write(`  ${artist.textContent}`));
         break;
-      case 'collections': goTo('collections'); write('Opening the archive...'); break;
-      case 'experiments': case 'lab': goTo('lab'); write('Entering the lab...'); break;
-      case 'random': goTo('random'); document.querySelector('#random-button')?.click(); write('Something unexpected is waiting above.'); break;
-      case 'open': {
-        const sections = { music: 'music', lab: 'lab', experiments: 'lab', random: 'random', collections: 'collections', about: 'about', terminal: 'terminal' };
-        const section = sections[argument.toLowerCase()];
-        if (section) { goTo(section); write(`Opening ${argument}...`); }
-        else write('Usage: open music | lab | random | collections | about', 'terminal-error');
+      case 'colecciones': goTo('collections'); write('Abriendo las colecciones...'); break;
+      case 'experimentos': goTo('lab'); write('Ya estás en los experimentos.'); break;
+      case 'azar': goTo('random'); document.querySelector('#random-button')?.click(); write('Tu frase está en la sección Al azar.'); break;
+      case 'abrir': {
+        const section = sections.get(resolve(argument));
+        if (section) { goTo(section); write(`Abriendo ${argument}...`); }
+        else write('Escribe: abrir música, experimentos, azar, colecciones o sobre', 'terminal-error');
         break;
       }
-      case 'login': write('Redirecting to the private workspace...'); window.setTimeout(() => { window.location.assign('/login'); }, 220); break;
-      case 'echo': write(argument); break;
-      case 'clear': output.replaceChildren(); break;
-      case 'sudo': write('Nice try. This is a personal website, not your server.'); break;
-      default: write(`Command not found: ${name}. Type "help" to see available commands.`, 'terminal-error');
+      case 'entrar': write('Abriendo el panel privado...'); window.setTimeout(() => { window.location.assign('/login'); }, 220); break;
+      case 'eco': write(argument); break;
+      case 'limpiar': output.replaceChildren(); break;
+      case 'sudo': write('Buen intento. Esto es una página personal, no tu servidor.'); break;
+      default: write(`No existe el comando «${name}». Escribe «ayuda» para ver los disponibles.`, 'terminal-error');
     }
   };
 
@@ -86,8 +94,8 @@
       else { historyIndex = history.length; input.value = ''; }
     } else if (event.key === 'Tab') {
       event.preventDefault();
-      const prefix = input.value.trim().toLowerCase();
-      const matches = commandNames.filter(command => command.startsWith(prefix));
+      const prefix = plain(input.value.trim());
+      const matches = commandNames.filter(command => plain(command).startsWith(prefix));
       if (matches.length === 1) input.value = matches[0];
       else if (matches.length > 1) write(matches.join('   '));
     }

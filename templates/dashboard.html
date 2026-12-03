@@ -291,9 +291,10 @@ h2[data-tip]{cursor:help;width:fit-content}
   <section class="view" id="v-ajustes">
     <div class="card site"><div><h2 style="margin:0">Mis sitios</h2><p class="sub">Agrega, edita o quita los sitios que monitoreas.</p></div>
       <button class="btn" id="addSite">Agregar sitio</button></div>
+    <div class="card" id="cfgTemp" hidden><p class="err">Los sitios que agregues aquí se borrarán en la próxima publicación. Conecta la base de datos en Railway (variable DATABASE_URL) para conservarlos.</p></div>
     <div id="cfgSites" style="display:grid;gap:12px"></div>
     <div class="card"><h2>Acceso a Google Analytics</h2>
-      <p class="sub">Para cada sitio nuevo, agrega este correo como <b>Lector</b> en GA4 (Admin → Acceso a la propiedad).</p>
+      <p class="sub">Para cada sitio nuevo, agrega este correo como <b>Lector</b> en GA4 (Administrar → Acceso a la propiedad).</p>
       <div class="acts" style="margin-top:10px"><code id="saMail">…</code><button class="btn o" id="saCp">Copiar</button></div></div>
     <div class="card"><h2>App y apariencia</h2>
       <div class="seg" id="theme" style="width:max-content"><button data-t="auto">Auto</button><button data-t="light">Claro</button><button data-t="dark">Oscuro</button></div>
@@ -306,7 +307,7 @@ h2[data-tip]{cursor:help;width:fit-content}
 <dialog id="dlg"><form id="frm">
   <h2 id="dlgT">Agregar sitio</h2>
   <label>Nombre<input name="name" required maxlength="60" placeholder="Mi tienda"></label>
-  <label>Property ID de GA4<input name="property_id" required inputmode="numeric" placeholder="563634606"><small>En GA4: Admin → Detalles de la propiedad.</small></label>
+  <label>ID de propiedad de GA4<input name="property_id" required inputmode="numeric" placeholder="563634606"><small>En GA4: Administrar → Detalles de la propiedad.</small></label>
   <label>Dirección web<input name="url" placeholder="https://www.mitienda.com"></label>
   <label>Filtrar por dominio (opcional)<input name="hostname" placeholder="www.mitienda.com"><small>Solo si varios sitios comparten la misma propiedad de GA4.</small></label>
   <label>Eventos a seguir (opcional)<textarea name="events" rows="2"></textarea><small>Separados por coma. Vacío usa los eventos de catálogo por defecto.</small></label>
@@ -334,8 +335,20 @@ const LABEL = {
   click:'Hizo clic', session_start:'Inició visita', first_visit:'Primera visita', user_engagement:'Interactuó',
   mobile:'Celular', desktop:'Computadora', tablet:'Tableta',
   'Direct':'Directo', 'Organic Search':'Búsqueda orgánica', 'Organic Social':'Redes (orgánico)', 'Paid Search':'Búsqueda de pago',
-  'Paid Social':'Redes (pago)', 'Referral':'Otros sitios', 'Unassigned':'Sin asignar', 'Email':'Correo', 'Cross-network':'Multired'
+  'Paid Social':'Redes (pago)', 'Referral':'Otros sitios', 'Unassigned':'Sin asignar', 'Email':'Correo', 'Cross-network':'Multired',
+  'Organic Shopping':'Compras (orgánico)', 'Paid Shopping':'Compras (pago)', 'Organic Video':'Video (orgánico)', 'Paid Video':'Video (pago)',
+  'Display':'Anuncios gráficos', 'Paid Other':'Otros anuncios', 'Affiliates':'Afiliados', 'Audio':'Audio', 'SMS':'SMS', 'Mobile Push Notifications':'Notificaciones',
+  'AI Assistant':'Asistentes de IA', 'smart tv':'Televisión', purchase:'Compró', view_search_results:'Vio resultados de búsqueda',
+  form_start:'Empezó un formulario', form_submit:'Envió un formulario', file_download:'Descargó un archivo',
+  video_start:'Empezó un video', video_progress:'Siguió viendo un video', video_complete:'Terminó un video', select_item:'Eligió un producto'
 };
+// GA4 manda estos lugares en inglés
+const PLACE = {
+  mexico:'México','united states':'Estados Unidos',canada:'Canadá',spain:'España',peru:'Perú',brazil:'Brasil','united kingdom':'Reino Unido',
+  germany:'Alemania',france:'Francia',italy:'Italia',panama:'Panamá','dominican republic':'República Dominicana',japan:'Japón',
+  'mexico city':'Ciudad de México','state of mexico':'Estado de México'
+};
+const place = n => PLACE[norm(n)] || n;
 const GEO = {
   // países
   mexico:[23.6,-102.5],'united states':[39.8,-98.6],canada:[56,-106],spain:[40.4,-3.7],colombia:[4.6,-74.1],argentina:[-38.4,-63.6],
@@ -462,7 +475,7 @@ function places(geo) {
     for (const k of [r.city, r.region, r.country]) if (k && k !== '(not set)' && GEO[norm(k)]) { name = k; break; }
     if (!name) return;
     const g = GEO[norm(name)];
-    (acc[name] ||= { name, lat: g[0], lng: g[1], users: 0 }).users += r.activeUsers;
+    (acc[name] ||= { name: place(name), lat: g[0], lng: g[1], users: 0 }).users += r.activeUsers;
   });
   return Object.values(acc).sort((a, b) => b.users - a.users);
 }
@@ -601,8 +614,8 @@ async function loadLive() {
     chart('cMin', { type: 'bar', data: { labels: mn.map((_, i) => i === 29 ? 'ahora' : (i - 29) + ' min'), datasets: [{ data: mn, backgroundColor: mn.map((_, i) => css(i === 29 ? '--r' : '--a')), borderRadius: 0 }] },
       options: { maintainAspectRatio: false, plugins: { legend: { display: false },
         tooltip: { callbacks: { title: i => i[0].label === 'ahora' ? 'Ahora' : 'Hace ' + i[0].label.replace('-', ''), label: c => ` ${fmt(c.parsed.y)} personas` } } }, scales: axes() } });
-    bars('#lvPages', d.pages, r => r.unifiedPagePathScreen, 'activeUsers');
-    bars('#lvCities', (d.cities || []).filter(r => r.city !== '(not set)'), r => r.city, 'activeUsers');
+    bars('#lvPages', d.pages, r => r.unifiedScreenName, 'activeUsers');
+    bars('#lvCities', (d.cities || []).filter(r => r.city !== '(not set)'), r => place(r.city), 'activeUsers');
     bars('#lvEvents', d.events, r => LABEL[r.eventName] || r.eventName, 'eventCount');
   } catch (e) { const m = $('#msg'); m.style.display = 'block'; m.textContent = 'Error: ' + e.message; }
 }
@@ -749,14 +762,14 @@ function sync() {
   drawControls();
 }
 async function loadSettings() {
-  try { const d = await api('/api/sites'); CFG = { sites: d.sites, sa: d.sa_email, ev: d.default_events }; drawSettings(); } catch (e) { showErr(e); }
+  try { const d = await api('/api/sites'); CFG = { sites: d.sites, sa: d.sa_email, ev: d.default_events }; $('#cfgTemp').hidden = !d.temporary; drawSettings(); } catch (e) { showErr(e); }
 }
 function drawSettings() {
   $('#cfgSites').innerHTML = CFG.sites.length ? CFG.sites.map(s => `<div class="card site"><div><b>${esc(s.name)}</b>
     <p class="sub">${esc(s.url || 'Sin dirección web')} · Propiedad ${esc(s.property_id)}</p></div>
     <div class="acts">${[['edit', 'Editar'], ['link', 'Copiar enlace de cliente'], ['tok', 'Renovar enlace'], ['del', 'Eliminar']].map(([a, l]) =>
       `<button class="btn o${a === 'del' ? ' dg' : ''}" data-a="${a}" data-id="${esc(s.id)}">${l}</button>`).join('')}</div></div>`).join('')
-    : '<div class="card"><h2>Agrega tu primer sitio</h2><p class="sub">Toca “Agregar sitio” y escribe el Property ID de Google Analytics 4.</p></div>';
+    : '<div class="card"><h2>Agrega tu primer sitio</h2><p class="sub">Toca “Agregar sitio” y escribe el ID de propiedad de Google Analytics 4.</p></div>';
   $('#saMail').textContent = CFG.sa || 'No se pudo leer el correo (revisa tus credenciales)';
   document.querySelectorAll('#theme button').forEach(b => b.classList.toggle('on', b.dataset.t === TH));
   tipify();

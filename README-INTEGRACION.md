@@ -50,13 +50,13 @@ Revisa la migración generada antes de continuar. Después agrega `migrations/` 
 
 Verifica que el servicio PostgreSQL esté vinculado al servicio web y que exista la variable `DATABASE_URL`.
 
-Después de subir `migrations/` al repositorio, configura temporalmente el comando de pre-deploy de Railway como:
+`railway.json` ya ejecuta este comando antes de cada deploy:
 
 ```bash
 flask --app app db upgrade
 ```
 
-Si tu plan/configuración no tiene pre-deploy command, ejecuta ese comando desde la shell del servicio antes de usar las nuevas tablas. El comando es idempotente: aplica las migraciones pendientes.
+El comando es idempotente: aplica las migraciones pendientes.
 
 Mantén el Start Command actual:
 
@@ -83,7 +83,7 @@ La playlist se integra automáticamente cuando agregues su enlace a `SPOTIFY_URL
 ## Alcance y límites de esta etapa
 
 - Las tablas quedan preparadas, pero todavía no se crea un panel CRUD para administrarlas.
-- ST Monitor sigue leyendo y escribiendo su configuración en `sites.json`; no se migra a PostgreSQL en esta etapa.
+- ST Monitor guarda sus sitios en PostgreSQL (`site_settings`, clave `monitor_sites`) cuando hay `DATABASE_URL`. `sites.json` es la lista inicial, y la que se usa en local.
 - No se ejecuta `db.create_all()` al arrancar. El esquema se controla con migraciones.
 - No se insertan datos de prueba ni artistas automáticamente.
 

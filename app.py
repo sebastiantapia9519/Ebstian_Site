@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 from concurrent.futures import ThreadPoolExecutor
 from flask import Flask, jsonify, render_template, request, session, redirect, abort
 from dotenv import load_dotenv
+from sqlalchemy import inspect
 from extensions import db, migrate
 from models import Artist, Album, Collection, CollectionItem, RandomEntry, Experiment, SiteSetting
 from google.oauth2 import service_account
@@ -70,7 +71,30 @@ SITES_FILE = os.getenv("SITES_FILE", os.path.join(BASE, "sites.json"))
 _lock = threading.Lock()
 
 
+SITES_KEY = "monitor_sites"
+_db_ready = False
+
+
+def sites_in_db():
+    """Los sitios viven en PostgreSQL si existe: el disco de Railway se borra en cada deploy."""
+    global _db_ready
+    if not _db_ready and not database_url.startswith("sqlite"):
+        _db_ready = inspect(db.engine).has_table(SiteSetting.__tablename__)
+    return _db_ready
+
+
+def sites_are_temporary():
+    volume = os.getenv("RAILWAY_VOLUME_MOUNT_PATH")
+    on_volume = bool(volume) and os.path.abspath(SITES_FILE).startswith(volume.rstrip("/") + "/")
+    return bool(os.getenv("RAILWAY_ENVIRONMENT")) and not on_volume and not sites_in_db()
+
+
 def load_sites():
+    if sites_in_db():
+        row = SiteSetting.query.filter_by(key=SITES_KEY).first()
+        if row:
+            return json.loads(row.value)
+    # Sin base, o antes del primer guardado en ella, manda sites.json.
     try:
         with open(SITES_FILE, encoding="utf-8") as f:
             return json.load(f)["sites"]
@@ -79,11 +103,19 @@ def load_sites():
 
 
 def save_sites(sites):
-    with _lock:
-        tmp = SITES_FILE + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"sites": sites}, f, indent=2, ensure_ascii=False)
-        os.replace(tmp, SITES_FILE)
+    if sites_in_db():
+        row = SiteSetting.query.filter_by(key=SITES_KEY).first()
+        if not row:
+            row = SiteSetting(key=SITES_KEY)
+            db.session.add(row)
+        row.value = json.dumps(sites, ensure_ascii=False)
+        db.session.commit()
+    else:
+        with _lock:
+            tmp = SITES_FILE + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"sites": sites}, f, indent=2, ensure_ascii=False)
+            os.replace(tmp, SITES_FILE)
     _cache.clear()
 
 
@@ -188,7 +220,7 @@ def build_live(site):
     return gather({
         "total": lambda: rt(site, [], ["activeUsers"], 1),
         "minutes": lambda: rt(site, ["minutesAgo"], ["activeUsers"], 30),
-        "pages": lambda: rt(site, ["unifiedPagePathScreen"], ["activeUsers"], 8),
+        "pages": lambda: rt(site, ["unifiedScreenName"], ["activeUsers"], 8),
         "cities": lambda: rt(site, ["city"], ["activeUsers"], 8),
         "events": lambda: rt(site, ["eventName"], ["eventCount"], 10),
     })
@@ -281,7 +313,7 @@ def client_report(site_id):
 def api_report():
     site = get_site(request.args.get("site"))
     if not site:
-        return jsonify(error="Sitio no encontrado en sites.json"), 404
+        return jsonify(error="Sitio no encontrado"), 404
     days = min(max(int(request.args.get("days", 28)), 1), 365)
     key = (site["id"], days)
     hit = _cache.get(key)
@@ -297,7 +329,7 @@ def api_report():
 def api_live():
     site = get_site(request.args.get("site"))
     if not site:
-        return jsonify(error="Sitio no encontrado en sites.json"), 404
+        return jsonify(error="Sitio no encontrado"), 404
     hit = _cache.get(("live", site["id"]))
     if hit and time.time() - hit[0] < 20:
         return jsonify(hit[1])
@@ -386,7 +418,7 @@ def _clean(d, old=None):
     name = str(d.get("name", "")).strip()[:60]
     pid = re.sub(r"\D", "", str(d.get("property_id", "")))
     if not name or not pid:
-        return None, "Falta el nombre o el Property ID (solo números)."
+        return None, "Falta el nombre o el ID de propiedad (solo números)."
     url = str(d.get("url", "")).strip()
     if url and not url.startswith(("http://", "https://")):
         url = "https://" + url
@@ -405,7 +437,8 @@ def _clean(d, old=None):
 def api_sites():
     sites = load_sites()
     if request.method == "GET":
-        return jsonify(sites=sites, sa_email=sa_email(), default_events=DEFAULT_EVENTS)
+        return jsonify(sites=sites, sa_email=sa_email(), default_events=DEFAULT_EVENTS,
+                       temporary=sites_are_temporary())
     body = request.get_json(silent=True) or {}
     old = next((s for s in sites if s["id"] == body.get("id")), None)
     site, err = _clean(body, old)

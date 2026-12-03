@@ -38,15 +38,15 @@
   }));
 
   const thoughts = [
-    'You are allowed to make things just because they are fun.',
-    'The internet used to feel like a place. Maybe it still can.',
-    'A good song can make an ordinary Tuesday feel cinematic.',
-    'Somewhere, someone is having the best day of their life and does not even know it yet.',
-    'Not every interesting thing needs to become a side project.',
-    'There are probably seven tabs open in somebody’s brain right now.',
-    'Take the scenic route. Even when you are just browsing.',
-    'The best bookmark is the one you actually visit again.',
-    'Build something small. Make it weird. Put it on the internet.'
+    'Se vale hacer cosas solo porque son divertidas.',
+    'Internet antes se sentía como un lugar. Quizá todavía puede serlo.',
+    'Una buena canción hace que un martes cualquiera parezca de película.',
+    'En algún lugar, alguien está teniendo el mejor día de su vida y todavía no lo sabe.',
+    'No todo lo interesante tiene que volverse un proyecto.',
+    'Seguro hay siete pestañas abiertas en la cabeza de alguien ahora mismo.',
+    'Toma el camino largo. Aunque solo estés navegando.',
+    'El mejor marcador es el que sí vuelves a abrir.',
+    'Haz algo pequeño. Que sea raro. Súbelo a internet.'
   ];
   let lastThought = -1;
   let tone = 0;
