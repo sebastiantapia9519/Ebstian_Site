@@ -174,8 +174,31 @@ dialog::backdrop{background:rgba(15,15,16,.72)}
 dialog form{display:grid;gap:14px}
 label{display:grid;gap:5px;font-weight:500}
 label small{color:var(--mute);font-weight:400;font-size:14px}
-input,textarea{font:inherit;color:var(--ink);background:var(--well);border:1px solid var(--line);border-radius:4px;padding:10px 12px;width:100%}
-input:focus-visible,textarea:focus-visible{outline:2px solid var(--a);outline-offset:0}
+input,textarea,select{font:inherit;color:var(--ink);background:var(--well);border:1px solid var(--line);border-radius:4px;padding:10px 12px;width:100%}
+input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--a);outline-offset:0}
+dialog{max-height:min(88vh,900px);overflow:auto}
+.fs{border:0;border-top:1px solid var(--line);margin:6px 0 0;padding:16px 0 0;display:grid;gap:14px;min-width:0}
+.fs legend{font:500 16px var(--f);padding:0 8px 0 0;color:var(--ink)}
+.fs legend small{color:var(--mute);font-weight:400;font-size:14px;margin-left:6px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.adm{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:8px;font-size:15px;color:var(--mute)}
+.adm b{font:inherit;color:var(--ink);font-weight:500}
+.adm a{color:var(--a)}
+.due{padding:0;overflow:hidden}
+.due h2{padding:20px 20px 0}
+.dr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:14px 20px;border-top:1px solid var(--line)}
+.dr:first-of-type{border-top:0}
+.dr>i{width:6px;height:34px;background:var(--mute);clip-path:polygon(0 0,100% 4px,100% 100%,0 calc(100% - 4px))}
+.dr.warn>i{background:var(--b)}.dr.bad>i{background:var(--bad)}.dr.ok>i{background:var(--good)}
+.dr b{font-weight:500}
+.dr .sub{margin:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dr .when{text-align:right;white-space:nowrap}
+.dr .when em{display:block;font-style:normal;font-weight:500}
+.dr.warn .when em{color:var(--b)}.dr.bad .when em{color:var(--bad)}
+.dr .when small{color:var(--mute);font-size:14px}
+.dr .acts{grid-column:2/-1}
+.dr .btn{min-height:34px;padding:4px 12px;font-size:15px}
+@media(min-width:700px){.dr{grid-template-columns:auto minmax(0,1fr) auto auto}.dr .acts{grid-column:auto}}
 .err{color:var(--bad);margin:0;font-size:15px;overflow-wrap:anywhere}
 #toast{position:fixed;left:50%;transform:translate(-50%,12px);bottom:calc(92px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:4px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:20;max-width:92vw;text-align:center}
 #toast.on{opacity:1;transform:translate(-50%,0)}
@@ -249,6 +272,7 @@ h2[data-tip]{cursor:help;width:fit-content}
       <p id="gSum">Revisando tus sitios…</p>
     </div>
     <div class="kpis k5" id="gKpis"></div>
+    <div class="card due" id="gDue" hidden><h2>Próximos pendientes</h2><div id="lDue"></div></div>
     <div class="card sites" id="gSites"></div>
     <div class="card" id="gShare"><h2>Reparto de visitantes por sitio</h2><div id="lShare"></div></div>
   </section>
@@ -311,6 +335,20 @@ h2[data-tip]{cursor:help;width:fit-content}
   <label>Dirección web<input name="url" placeholder="https://www.mitienda.com"></label>
   <label>Filtrar por dominio (opcional)<input name="hostname" placeholder="www.mitienda.com"><small>Solo si varios sitios comparten la misma propiedad de GA4.</small></label>
   <label>Eventos a seguir (opcional)<textarea name="events" rows="2"></textarea><small>Separados por coma. Vacío usa los eventos de catálogo por defecto.</small></label>
+  <fieldset class="fs"><legend>Administración<small>solo tú lo ves</small></legend>
+    <label>¿De quién es el sitio?<select name="owner"><option value="cliente">De un cliente</option><option value="propio">Mío (solo seguimiento)</option></select></label>
+    <label>Fecha de compra del dominio<input type="date" name="domain_date"><small>Se renueva cada año en esta fecha; te aviso un mes antes.</small></label>
+    <div data-only="cliente" style="display:grid;gap:14px">
+      <label>Cliente o negocio<input name="client" maxlength="80" placeholder="Nombre del negocio o de la persona"></label>
+      <div class="two"><label>Próximo cobro de mantenimiento<input type="date" name="maint_next"></label>
+        <label>Cada<select name="maint_months"><option value="1">Mes</option><option value="3">3 meses</option><option value="6">6 meses</option><option value="12">Año</option></select></label></div>
+      <label>Monto del mantenimiento<input name="maint_amount" maxlength="30" placeholder="$1,500 MXN"></label>
+      <label>Persona de contacto<input name="contact_name" maxlength="80" placeholder="Con quién hablas"></label>
+      <div class="two"><label>Teléfono o WhatsApp<input type="tel" name="contact_phone" maxlength="30" placeholder="81 1234 5678"></label>
+        <label>Correo<input type="email" name="contact_email" maxlength="120"></label></div>
+    </div>
+    <label>Notas<textarea name="notes" rows="3" maxlength="1000" placeholder="Dónde está el dominio y el hosting, acuerdos, lo que hay que recordar…"></textarea><small>No guardes contraseñas aquí.</small></label>
+  </fieldset>
   <p class="err" id="frmErr"></p>
   <div class="acts"><button class="btn" id="frmOk" type="submit">Guardar y probar</button><button class="btn o" id="frmNo" type="button">Cancelar</button></div>
 </form></dialog>
@@ -655,6 +693,7 @@ const H2T = {
   'Páginas más visitadas': 'Las páginas con más vistas en el periodo.',
   'Reparto de visitantes por sitio': 'Qué porción de todos tus visitantes recibe cada sitio.',
   'Lo más importante': 'Resumen en frases de lo que pasó en el periodo, calculado con los mismos datos de esta página.',
+  'Próximos pendientes': 'Renovaciones de dominio y cobros de mantenimiento de tus sitios, del más urgente al más lejano. Rojo: vence esta semana o ya venció. Ámbar: en menos de 30 días. Se editan en Ajustes.',
   'Acceso a Google Analytics': 'Esta “cuenta de servicio” es la que lee tus datos de GA4. Debe tener el rol Lector en cada propiedad.'
 };
 const FT = {
@@ -708,7 +747,7 @@ const ic = (n, c = 'ic') => `<svg class="${c}" viewBox="0 0 24 24">${ICONS[n] ||
 const BI = {
   'Editar': 'pencil', 'Copiar enlace de cliente': 'link', 'Renovar enlace': 'refresh', 'Eliminar': 'trash', 'Agregar sitio': 'plus',
   'Guardar como PDF': 'download', 'Copiar enlace para el cliente': 'link', 'Copiar': 'copy', 'Cerrar sesión': 'logout',
-  'Instalar app': 'download', 'Guardar y probar': 'check', 'Auto': 'monitor', 'Claro': 'sun', 'Oscuro': 'moon'
+  'Instalar app': 'download', 'Registrar cobro': 'check', 'Cobrado': 'check', 'WhatsApp': 'chat', 'Guardar y probar': 'check', 'Auto': 'monitor', 'Claro': 'sun', 'Oscuro': 'moon'
 };
 function decorate() {
   document.querySelectorAll('.btn,.seg button').forEach(b => { const n = BI[b.textContent.trim()]; if (n && !b.querySelector('svg')) b.insertAdjacentHTML('afterbegin', ic(n)); });
@@ -755,6 +794,35 @@ async function send(method, url, body) {
   return d;
 }
 async function copy(t) { try { await navigator.clipboard.writeText(t); toast('Copiado'); } catch { prompt('Copia esto:', t); } }
+// ---- Fechas de renovación y cobro ----
+const MON = { 1: 'mensual', 3: 'trimestral', 6: 'semestral', 12: 'anual' };
+const dLocal = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
+const today = () => { const t = new Date(); t.setHours(0, 0, 0, 0); return t; };
+const fdate = d => d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
+const daysTo = d => Math.round((d - today()) / 864e5);
+function nextRenewal(iso) {  // siguiente aniversario de la compra del dominio (hoy cuenta)
+  const b = dLocal(iso), t = today();
+  if (b >= t) return b;
+  const at = y => new Date(y, b.getMonth(), Math.min(b.getDate(), new Date(y, b.getMonth() + 1, 0).getDate()));
+  const n = at(t.getFullYear());
+  return n >= t ? n : at(t.getFullYear() + 1);
+}
+const inDays = n => n < 0 ? `venció hace ${-n} ${n === -1 ? 'día' : 'días'}` : n === 0 ? 'hoy' : n === 1 ? 'mañana' : `en ${n} días`;
+const urg = n => n < 0 ? 'bad' : n <= 7 ? 'bad' : n <= 30 ? 'warn' : '';
+const wa = p => { let d = String(p).replace(/\D/g, ''); if (d.length === 10) d = '52' + d; return 'https://wa.me/' + d; };
+function dueItems(sites) {
+  const out = [];
+  sites.forEach(s => {
+    if (s.domain_date) { const d = nextRenewal(s.domain_date); out.push({ s, kind: 'dom', d, n: daysTo(d) }); }
+    if (s.owner !== 'propio' && s.maint_next) { const d = dLocal(s.maint_next); out.push({ s, kind: 'mnt', d, n: daysTo(d) }); }
+  });
+  return out.sort((a, b) => a.n - b.n);
+}
+function contactLine(s) {
+  return [s.contact_name && `<span>Contacto: <b>${esc(s.contact_name)}</b></span>`,
+    s.contact_phone && `<a href="${wa(s.contact_phone)}" target="_blank" rel="noopener">${esc(s.contact_phone)}</a>`,
+    s.contact_email && `<a href="mailto:${esc(s.contact_email)}">${esc(s.contact_email)}</a>`].filter(Boolean).join('');
+}
 function sync() {
   SITES = CFG.sites.map(s => ({ id: s.id, name: s.name, url: s.url, token: s.share_token || '' }));
   if (!SITES.find(s => s.id === site)) site = SITES[0]?.id;
@@ -764,10 +832,26 @@ function sync() {
 async function loadSettings() {
   try { const d = await api('/api/sites'); CFG = { sites: d.sites, sa: d.sa_email, ev: d.default_events }; $('#cfgTemp').hidden = !d.temporary; drawSettings(); } catch (e) { showErr(e); }
 }
+function adminInfo(s) {
+  const own = s.owner === 'propio';
+  const parts = [`<span><b>${own ? 'Sitio propio' : esc(s.client || 'Cliente')}</b></span>`];
+  if (s.domain_date) { const d = nextRenewal(s.domain_date); parts.push(`<span>Dominio: renueva el <b>${fdate(d)}</b> (${inDays(daysTo(d))})</span>`); }
+  if (!own && s.maint_next) parts.push(`<span>Mantenimiento ${MON[s.maint_months] || 'cada ' + s.maint_months + ' meses'}${s.maint_amount ? ' de ' + esc(s.maint_amount) : ''}: próximo cobro <b>${fdate(dLocal(s.maint_next))}</b>${s.maint_last_paid ? ' · último ' + fdate(dLocal(s.maint_last_paid)) : ''}</span>`);
+  if (!own) parts.push(contactLine(s));
+  if (s.notes) parts.push(`<span style="flex-basis:100%;white-space:pre-line">${esc(s.notes)}</span>`);
+  return `<div class="adm">${parts.filter(Boolean).join('')}</div>`;
+}
+async function markPaid(s) {
+  const next = fdate(dLocal(s.maint_next));
+  if (!confirm(`¿Registrar el cobro de mantenimiento de “${s.name}” (${next})? El próximo cobro se moverá ${s.maint_months} ${s.maint_months == 1 ? 'mes' : 'meses'} adelante.`)) return false;
+  CFG.sites = (await send('POST', `/api/sites/${encodeURIComponent(s.id)}/paid`)).sites;
+  toast('Cobro registrado ✓');
+  return true;
+}
 function drawSettings() {
   $('#cfgSites').innerHTML = CFG.sites.length ? CFG.sites.map(s => `<div class="card site"><div><b>${esc(s.name)}</b>
-    <p class="sub">${esc(s.url || 'Sin dirección web')} · Propiedad ${esc(s.property_id)}</p></div>
-    <div class="acts">${[['edit', 'Editar'], ['link', 'Copiar enlace de cliente'], ['tok', 'Renovar enlace'], ['del', 'Eliminar']].map(([a, l]) =>
+    <p class="sub">${esc(s.url || 'Sin dirección web')} · Propiedad ${esc(s.property_id)}</p>${adminInfo(s)}</div>
+    <div class="acts">${[...(s.owner !== 'propio' && s.maint_next ? [['paid', 'Registrar cobro']] : []), ['edit', 'Editar'], ['link', 'Copiar enlace de cliente'], ['tok', 'Renovar enlace'], ['del', 'Eliminar']].map(([a, l]) =>
       `<button class="btn o${a === 'del' ? ' dg' : ''}" data-a="${a}" data-id="${esc(s.id)}">${l}</button>`).join('')}</div></div>`).join('')
     : '<div class="card"><h2>Agrega tu primer sitio</h2><p class="sub">Toca “Agregar sitio” y escribe el ID de propiedad de Google Analytics 4.</p></div>';
   $('#saMail').textContent = CFG.sa || 'No se pudo leer el correo (revisa tus credenciales)';
@@ -781,9 +865,14 @@ function openForm(s) {
   f.name.value = s?.name || ''; f.property_id.value = s?.property_id || ''; f.url.value = s?.url || '';
   f.hostname.value = s?.hostname || ''; f.events.value = (s?.events || []).join(', ');
   f.events.placeholder = CFG.ev.join(', ');
+  f.owner.value = s?.owner || 'cliente'; f.maint_months.value = String(s?.maint_months || 6);
+  ['domain_date', 'client', 'maint_next', 'maint_amount', 'contact_name', 'contact_phone', 'contact_email', 'notes'].forEach(k => f[k].value = s?.[k] || '');
+  ownerToggle();
   $('#frmErr').textContent = '';
   $('#dlg').showModal();
 }
+function ownerToggle() { document.querySelector('#frm [data-only]').hidden = $('#frm').elements.owner.value === 'propio'; }
+$('#frm').elements.owner.onchange = ownerToggle;
 $('#addSite').onclick = () => openForm();
 $('#frmNo').onclick = () => $('#dlg').close();
 $('#saCp').onclick = () => CFG.sa && copy(CFG.sa);
@@ -795,7 +884,8 @@ $('#frm').onsubmit = async e => {
   const f = e.target.elements, ok = $('#frmOk');
   ok.disabled = true; ok.textContent = 'Probando conexión…'; $('#frmErr').textContent = '';
   try {
-    const d = await send('POST', '/api/sites', { id: editing?.id, name: f.name.value, property_id: f.property_id.value, url: f.url.value, hostname: f.hostname.value, events: f.events.value });
+    const d = await send('POST', '/api/sites', { id: editing?.id, name: f.name.value, property_id: f.property_id.value, url: f.url.value, hostname: f.hostname.value, events: f.events.value,
+      ...Object.fromEntries(['owner', 'domain_date', 'client', 'maint_next', 'maint_months', 'maint_amount', 'contact_name', 'contact_phone', 'contact_email', 'notes'].map(k => [k, f[k].value])) });
     $('#dlg').close(); site = d.site.id;
     await loadSettings(); sync(); load();
     toast(d.test === 'ok' ? 'Sitio guardado y conectado ✓' : 'Guardado, pero GA4 no responde: revisa el acceso del correo');
@@ -806,7 +896,8 @@ $('#cfgSites').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return;
   const s = CFG.sites.find(x => x.id === b.dataset.id), a = b.dataset.a;
   try {
-    if (a === 'edit') openForm(s);
+    if (a === 'paid') { if (await markPaid(s)) drawSettings(); }
+    else if (a === 'edit') openForm(s);
     else if (a === 'link') copy(`${location.origin}/reporte/${s.id}?t=${s.share_token}`);
     else if (a === 'tok' && confirm('El enlace anterior dejará de funcionar. ¿Renovarlo?')) {
       CFG.sites = (await send('POST', `/api/sites/${encodeURIComponent(s.id)}/token`)).sites; sync(); drawSettings(); toast('Enlace renovado');
@@ -848,7 +939,7 @@ function summary(ss) {
   const state = !chk.length ? '' : down.length ? `${down.join(', ')} no ${down.length > 1 ? 'responden' : 'responde'}.`
     : chk.length === 1 ? `${chk[0].name} está en línea.` : `Tus ${chk.length} sitios están en línea.`;
   const ppl = !ss.some(s => s.live) ? '' : now ? `${fmt(now)} ${now === 1 ? 'persona activa' : 'personas activas'} ahora.` : 'Nadie navegando en este momento.';
-  $('#gSum').textContent = [state, ppl].filter(Boolean).join(' ') || 'Agrega la dirección web de tus sitios en Ajustes para vigilar si están en línea.';
+  $('#gSum').textContent = $('#gSum').dataset.base = [state, ppl].filter(Boolean).join(' ') || 'Agrega la dirección web de tus sitios en Ajustes para vigilar si están en línea.';
   $('#gSum').classList.toggle('bad', !!down.length);
 }
 function renderGeneral(d) {
@@ -865,9 +956,35 @@ function renderGeneral(d) {
   share(ss);
   tipify();
 }
+let DUE = [];
+function renderDue() {
+  const items = dueItems(CFG.sites);
+  DUE = items;
+  $('#gDue').hidden = !items.length;
+  $('#lDue').innerHTML = items.map(({ s, kind, d, n }) => {
+    const mnt = kind === 'mnt', u = urg(n);
+    const what = mnt ? `Cobrar mantenimiento${s.maint_amount ? ' · ' + esc(s.maint_amount) : ''}` : 'Renovar dominio';
+    const who = mnt ? [s.client, s.contact_name].filter(Boolean).map(esc).join(' · ') : (s.owner === 'propio' ? 'Sitio propio' : esc(s.client || ''));
+    const btns = mnt ? `<div class="acts">${s.contact_phone ? `<a class="btn o" href="${wa(s.contact_phone)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<button class="btn o" data-paid="${esc(s.id)}">Cobrado</button></div>` : '<span></span>';
+    return `<div class="dr ${u}"><i></i><div><b>${esc(s.name)}</b><p class="sub">${what}${who ? ' · ' + who : ''}</p></div>
+      <div class="when"><em>${inDays(n)}</em><small>${fdate(d)}</small></div>${btns}</div>`;
+  }).join('');
+  const near = items.filter(x => x.n <= 7), g = $('#gSum');
+  const t = !near.length ? '' : near.length === 1 ? `Pendiente: ${near[0].kind === 'mnt' ? 'cobrar mantenimiento de' : 'renovar dominio de'} ${near[0].s.name} ${inDays(near[0].n)}.` : `Tienes ${near.length} pendientes esta semana o vencidos.`;
+  if (g.dataset.base != null) g.textContent = [g.dataset.base, t].filter(Boolean).join(' ');
+  tipify();
+}
+$('#lDue').onclick = async e => {
+  const b = e.target.closest('[data-paid]'); if (!b) return;
+  const s = CFG.sites.find(x => x.id === b.dataset.paid);
+  try { if (s && await markPaid(s)) renderDue(); } catch (err) { showErr(err); }
+};
+async function loadDue() {
+  try { const d = await api('/api/sites'); CFG = { sites: d.sites, sa: d.sa_email, ev: d.default_events }; renderDue(); } catch (e) { showErr(e); }
+}
 async function loadGeneral(force) {
   $('#app').classList.add('load'); $('#refresh').classList.add('spin');
-  try { renderGeneral(await api(`/api/overview?days=${days}${force ? '&refresh=1' : ''}`)); }
+  try { renderGeneral(await api(`/api/overview?days=${days}${force ? '&refresh=1' : ''}`)); loadDue(); }
   catch (e) { showErr(e); }
   finally { $('#app').classList.remove('load'); $('#refresh').classList.remove('spin'); }
 }

@@ -1,4 +1,5 @@
-import os, json, re, time, hmac, secrets, threading, ssl, socket
+import os, json, re, time, hmac, secrets, threading, ssl, socket, calendar
+from datetime import date
 import urllib.request, urllib.error
 from collections import deque
 from urllib.parse import urlparse
@@ -134,8 +135,23 @@ def get_site(site_id):
     return {s["id"]: s for s in load_sites()}.get(site_id or "")
 
 
+# Tráfico que no es de clientes: pruebas en local y los paneles de administración.
+NOISE_HOSTS = ["localhost", "127.0.0.1"]
+NOISE_PATH = "/admin"
+
+
+def _noise():
+    return [
+        FilterExpression(not_expression=FilterExpression(filter=Filter(
+            field_name="hostName", in_list_filter=Filter.InListFilter(values=NOISE_HOSTS)))),
+        FilterExpression(not_expression=FilterExpression(filter=Filter(
+            field_name="pagePath",
+            string_filter=Filter.StringFilter(value=NOISE_PATH, match_type=Filter.StringFilter.MatchType.BEGINS_WITH)))),
+    ]
+
+
 def _filter(site, events=None):
-    parts = []
+    parts = _noise()
     if site.get("hostname"):
         parts.append(FilterExpression(filter=Filter(
             field_name="hostName",
@@ -430,7 +446,51 @@ def _clean(d, old=None):
     events = [e for e in re.split(r"[,\s]+", str(d.get("events", ""))) if e]
     if events:
         site["events"] = events
+    site.update(_admin(d))
+    if site["owner"] == "cliente" and (old or {}).get("maint_last_paid"):
+        site["maint_last_paid"] = old["maint_last_paid"]
     return site, None
+
+
+ADMIN_TEXT = {"client": 80, "contact_name": 80, "contact_phone": 30, "contact_email": 120,
+              "maint_amount": 30, "notes": 1000}
+ADMIN_DATES = ("domain_date", "maint_next")
+
+
+def _date(v):
+    v = str(v or "").strip()
+    try:
+        return date.fromisoformat(v).isoformat()
+    except ValueError:
+        return ""
+
+
+def _admin(d):
+    """Datos privados del sitio: dueño, dominio, mantenimiento y contacto. Nunca salen en el reporte del cliente."""
+    out = {"owner": "propio" if d.get("owner") == "propio" else "cliente"}
+    for k, n in ADMIN_TEXT.items():
+        v = str(d.get(k) or "").strip()[:n]
+        if v:
+            out[k] = v
+    for k in ADMIN_DATES:
+        if _date(d.get(k)):
+            out[k] = _date(d.get(k))
+    try:
+        months = int(d.get("maint_months") or 6)
+    except ValueError:
+        months = 6
+    out["maint_months"] = min(max(months, 1), 24)
+    if out["owner"] == "propio":  # en mis propios sitios solo importa cuándo vence el dominio
+        for k in ("client", "maint_next", "maint_amount", "maint_months", "contact_name", "contact_phone", "contact_email"):
+            out.pop(k, None)
+    return out
+
+
+def add_months(iso, n):
+    d = date.fromisoformat(iso)
+    m = d.month - 1 + n
+    y, m = d.year + m // 12, m % 12 + 1
+    return d.replace(year=y, month=m, day=min(d.day, calendar.monthrange(y, m)[1])).isoformat()
 
 
 @app.route("/api/sites", methods=["GET", "POST"])
@@ -464,6 +524,19 @@ def api_sites():
 def api_site_delete(site_id):
     save_sites([s for s in load_sites() if s["id"] != site_id])
     return jsonify(ok=True)
+
+
+@app.route("/api/sites/<site_id>/paid", methods=["POST"])
+def api_site_paid(site_id):
+    """Registra el cobro de mantenimiento: el próximo cobro avanza un periodo."""
+    sites = load_sites()
+    s = next((x for x in sites if x["id"] == site_id), None)
+    if not s or not s.get("maint_next"):
+        return jsonify(error="Este sitio no tiene fecha de mantenimiento."), 400
+    s["maint_last_paid"] = date.today().isoformat()
+    s["maint_next"] = add_months(s["maint_next"], int(s.get("maint_months") or 6))
+    save_sites(sites)
+    return jsonify(sites=sites)
 
 
 @app.route("/api/sites/<site_id>/token", methods=["POST"])
