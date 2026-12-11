@@ -304,9 +304,9 @@ h2[data-tip]{cursor:help;width:fit-content}
   <section class="view" id="v-productos">
     <div class="card"><h2>Del interés al contacto</h2><div id="lFunnel"></div></div>
     <div class="grid g3">
-      <div class="card"><h2>Productos más vistos</h2><div id="lItems"></div></div>
-      <div class="card"><h2>Lo que buscan en tu sitio</h2><div id="lSearch"></div></div>
-      <div class="card"><h2>Páginas más visitadas</h2><div id="lPages"></div></div>
+      <div class="card"><h2 id="hItems">Productos más vistos</h2><div id="lItems"></div></div>
+      <div class="card" id="cSearch"><h2>Lo que buscan en tu sitio</h2><div id="lSearch"></div></div>
+      <div class="card" id="cPages"><h2>Páginas más visitadas</h2><div id="lPages"></div></div>
     </div>
   </section>
 
@@ -543,13 +543,20 @@ function drawMap(pl) {
   fit();
 }
 
+// Productos: por vistas; si el sitio no manda view_item, por veces agregados a la bolsa.
+function topItems(d) {
+  const rows = (d.items || []).filter(r => r.itemName !== '(not set)');
+  const byCart = rows.length && rows.every(r => !r.itemsViewed);
+  const sorted = byCart ? [...rows].sort((a, b) => b.itemsAddedToCart - a.itemsAddedToCart) : rows;
+  return { byCart, rows: sorted.slice(0, 10), title: byCart ? 'Productos más agregados a la bolsa' : 'Productos más vistos', val: byCart ? 'itemsAddedToCart' : 'itemsViewed' };
+}
 function funnel(ev) {
   const m = Object.fromEntries((ev || []).map(r => [r.eventName, r.eventCount]));
   const lead = D?.lead_event || 'generate_lead';
   const st = [...FUNNEL, lead].filter(k => m[k]);
   if (!st.length) { $('#lFunnel').innerHTML = '<p class="empty">Aún no hay eventos de catálogo en este periodo.</p>'; return; }
   $('#lFunnel').innerHTML = st.map((k, i) => `<div class="row" style="--i:${i}" data-tip="${esc((FT[k] || 'Veces que ocurrió este evento.') + (i ? '\nEquivale al ' + Math.round(m[k] / m[st[i - 1]] * 100) + '% del paso anterior.' : ''))}"><span>${LABEL[k] || k}</span><em>${fmt(m[k])}</em>
-    <div class="t"><u style="width:${m[k] / m[st[0]] * 100}%"></u></div>
+    <div class="t"><u style="width:${m[k] / Math.max(...st.map(x => m[x])) * 100}%"></u></div>
     ${i ? `<small>${Math.round(m[k] / m[st[i - 1]] * 100)}% respecto al paso anterior</small>` : ''}</div>`).join('');
 }
 
@@ -557,7 +564,7 @@ function insights(d, pl) {
   const c = d.kpis?.[0] || {}, p = d.prev?.[0] || {}, out = [];
   const total = (d.channels || []).reduce((a, r) => a + r.sessions, 0), ch = d.channels?.[0];
   const dv = d.devices?.[0], dvt = (d.devices || []).reduce((a, r) => a + r.activeUsers, 0);
-  const it = (d.items || []).find(r => r.itemName !== '(not set)');
+  const ti = topItems(d), it = ti.rows[0];
   const le = d.lead_event || 'generate_lead', lead = (d.events || []).find(r => r.eventName === le);
   if (c.activeUsers != null) {
     const x = p.activeUsers ? Math.round((c.activeUsers - p.activeUsers) / p.activeUsers * 100) : null;
@@ -566,7 +573,8 @@ function insights(d, pl) {
   if (ch && total) out.push(`La mayoría llegó por ${(LABEL[ch.sessionDefaultChannelGroup] || ch.sessionDefaultChannelGroup).toLowerCase()} (${Math.round(ch.sessions / total * 100)}% de las visitas).`);
   if (dv && dvt) out.push(`${Math.round(dv.activeUsers / dvt * 100)}% de los visitantes entró desde ${(LABEL[dv.deviceCategory] || dv.deviceCategory).toLowerCase()}.`);
   if (pl[0]) out.push(`Los visitantes se conectan sobre todo desde ${pl[0].name}.`);
-  if (it) out.push(`El producto más visto fue “${it.itemName}”, con ${fmt(it.itemsViewed)} vistas y ${fmt(it.itemsAddedToCart)} veces agregado a la bolsa.`);
+  if (it) out.push(ti.byCart ? `El producto que más agregaron a la bolsa fue “${it.itemName}” (${fmt(it.itemsAddedToCart)} veces).`
+    : `El producto más visto fue “${it.itemName}”, con ${fmt(it.itemsViewed)} vistas y ${fmt(it.itemsAddedToCart)} veces agregado a la bolsa.`);
   if (lead) out.push(le === 'generate_lead' ? `${fmt(lead.eventCount)} personas se pusieron en contacto por WhatsApp.`
     : le === 'sign_up' ? `${fmt(lead.eventCount)} ${lead.eventCount === 1 ? 'persona creó su cuenta' : 'personas crearon su cuenta'}.`
     : `${fmt(lead.eventCount)} conversiones (${LABEL[le] || le}).`);
@@ -587,7 +595,7 @@ function report(d, pl) {
   <div class="card"><h2>Lo más importante</h2><ul class="ins">${insights(d, pl).map(t => `<li>${esc(t)}</li>`).join('') || '<li>Aún no hay datos suficientes.</li>'}</ul></div>
   <div class="kpis k4">${KPIS.slice(0, 4).map(([l, k, f]) => `<div class="card kpi"><span>${l}</span><b data-k="r${k}" data-n="${c[k] ?? ''}">${c[k] != null ? f(c[k]) : '–'}</b>${delta(c[k], p[k], f)}</div>`).join('')}</div>
   <div class="grid">
-    <div class="card"><h2>Productos más vistos</h2>${list((d.items || []).filter(r => r.itemName !== '(not set)'), r => r.itemName, 'itemsViewed')}</div>
+    <div class="card"><h2>${topItems(d).title}</h2>${list(topItems(d).rows, r => r.itemName, topItems(d).val)}</div>
     <div class="card"><h2>Cómo llegan</h2>${list(d.channels, r => LABEL[r.sessionDefaultChannelGroup] || r.sessionDefaultChannelGroup, 'sessions')}</div>
     <div class="card"><h2>Desde dónde se conectan</h2>${list(pl, r => r.name, 'users')}</div>
     <div class="card"><h2>Páginas más visitadas</h2>${list(d.pages, r => r.pagePath, 'screenPageViews')}</div>
@@ -625,9 +633,14 @@ function render(d) {
   drawMap(pl);
   bars('#lPlaces', pl.slice(0, 8), r => r.name, 'users');
   funnel(d.events);
-  bars('#lItems', (d.items || []).filter(r => r.itemName !== '(not set)'), r => r.itemName, 'itemsViewed',
+  const ti = topItems(d);
+  $('#hItems').textContent = ti.title;
+  bars('#lItems', ti.rows, r => r.itemName, ti.val, ti.byCart ? null :
     r => `${fmt(r.itemsAddedToCart)} agregados a la bolsa${r.itemsViewed ? ' · ' + Math.round(r.itemsAddedToCart / r.itemsViewed * 100) + '% de quienes lo vieron' : ''}`);
-  bars('#lSearch', (d.searches || []).filter(r => r.searchTerm !== '(not set)'), r => r.searchTerm, 'eventCount');
+  // Sin búsquedas o con una sola página la tarjeta no dice nada: se oculta.
+  $('#cSearch').hidden = !(d.searches || []).length;
+  bars('#lSearch', d.searches, r => r.searchTerm, 'eventCount');
+  $('#cPages').hidden = (d.pages || []).length < 2;
   bars('#lPages', d.pages, r => r.pagePath, 'screenPageViews');
   report(d, pl);
   const hm = new Date(d.updated * 1000).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
@@ -700,6 +713,7 @@ const H2T = {
   'Qué están haciendo': 'Acciones recientes en el sitio: ver páginas, hacer clic, agregar a la bolsa, etc.',
   'Del interés al contacto': 'Los pasos de una persona: ve el catálogo, abre un producto, lo agrega a la bolsa, inicia el pedido y te contacta por WhatsApp. El % es cuántos pasan al siguiente paso.',
   'Productos más vistos': 'Productos que más abren las personas. “Agregados a la bolsa” muestra cuáles de verdad les interesan.',
+  'Productos más agregados a la bolsa': 'Este sitio no registra cuándo abren un producto, así que se ordena por las veces que lo agregaron a la bolsa.',
   'Lo que buscan en tu sitio': 'Palabras que escriben en el buscador de tu sitio. Te dicen qué quieren y no encuentran fácil.',
   'Páginas más visitadas': 'Las páginas con más vistas en el periodo.',
   'Reparto de visitantes por sitio': 'Qué porción de todos tus visitantes recibe cada sitio.',
@@ -716,7 +730,7 @@ const FT = {
   sign_up: 'Personas que crearon su cuenta. Es la conversión final de este sitio.'
 };
 const UNITS = { '#lPlaces': 'personas', '#lPages': 'vistas', '#lItems': 'vistas', '#lSearch': 'búsquedas', '#lvPages': 'personas activas', '#lvCities': 'personas activas' };
-const rowTip = (el, name, v, tot) => `${name}\n${fmt(v)} ${UNITS[el] || 'veces'} · ${tot ? Math.round(v / tot * 100) : 0}% del total de esta lista`;
+const rowTip = (el, name, v, tot) => `${name}\n${fmt(v)} ${el === '#lItems' && $('#hItems').textContent !== 'Productos más vistos' ? 'veces agregado' : UNITS[el] || 'veces'} · ${tot ? Math.round(v / tot * 100) : 0}% del total de esta lista`;
 // ---- Íconos ----
 const ICONS = {
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',

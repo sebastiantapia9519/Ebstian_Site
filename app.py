@@ -233,8 +233,12 @@ def build(site, days):
         "geo": lambda: run(site, ["country", "region", "city"], ["activeUsers"], s, e, 120, "activeUsers"),
         "hours": lambda: run(site, ["hour"], ["sessions"], s, e, 24),
         "events": lambda: run(site, ["eventName"], ["eventCount"], s, e, 25, "eventCount", ev),
-        "items": lambda: run(site, ["itemName"], ["itemsViewed", "itemsAddedToCart"], s, e, 10, "itemsViewed"),
-        "searches": lambda: run(site, ["searchTerm"], ["eventCount"], s, e, 10, "eventCount"),
+        # Se piden 50 para poder ordenar por "agregados" en sitios que no mandan view_item.
+        "items": lambda: run(site, ["itemName"], ["itemsViewed", "itemsAddedToCart"], s, e, 50, "itemsViewed"),
+        # Solo eventos de búsqueda: el resto de eventos no trae término y saldría como una fila vacía.
+        "searches": lambda: [r for r in run(site, ["searchTerm"], ["eventCount"], s, e, 12, "eventCount",
+                                            ["search", "view_search_results"])
+                             if r["searchTerm"] not in ("", "(not set)")][:10],
     })
     out["lead_event"] = lead
     return out
