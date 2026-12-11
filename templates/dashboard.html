@@ -704,7 +704,7 @@ const H2T = {
   'Páginas más visitadas': 'Las páginas con más vistas en el periodo.',
   'Reparto de visitantes por sitio': 'Qué porción de todos tus visitantes recibe cada sitio.',
   'Lo más importante': 'Resumen en frases de lo que pasó en el periodo, calculado con los mismos datos de esta página.',
-  'Próximos pendientes': 'Renovaciones de dominio y cobros de mantenimiento de tus sitios, del más urgente al más lejano. Rojo: vence esta semana o ya venció. Ámbar: en menos de 30 días. Se editan en Ajustes.',
+  'Próximos pendientes': 'Renovaciones de dominio y cobros de mantenimiento que vencen en los próximos 30 días (o ya vencieron). Rojo: esta semana o vencido. Ámbar: este mes. Las fechas más lejanas están en Ajustes.',
   'Acceso a Google Analytics': 'Esta “cuenta de servicio” es la que lee tus datos de GA4. Debe tener el rol Lector en cada propiedad.'
 };
 const FT = {
@@ -772,7 +772,7 @@ function tipify() {
   document.querySelectorAll('.kpi,.gm>div').forEach(el => { const t = MT[el.querySelector('span')?.textContent]; if (t) el.dataset.tip = t; });
   put('.st', 'Estado según el último chequeo: En línea = el sitio respondió con un código menor a 500. Caído = no respondió o devolvió un error del servidor.');
   put('.dots', 'Últimos chequeos, el más reciente a la derecha. Verde = el sitio respondió, rojo = falló. Solo cuentan desde que arrancó la app.');
-  put('.pill', 'Días que faltan para que venza el certificado SSL (el candado de HTTPS). Si vence, los navegadores muestran una advertencia de sitio inseguro.');
+  put('.pill', 'Días que faltan para que venza el certificado SSL (el candado de HTTPS). Railway lo renueva solo cuando le quedan unos 30 días, así que lo normal es verlo entre 30 y 90.\nÁmbar (menos de 14) o rojo (menos de 7): la renovación automática falló; revisa que el dominio siga apuntando a Railway.');
   put('.sp', 'Tendencia día por día dentro del periodo.');
   put('.live', 'GA4 cuenta a las personas con actividad en los últimos 30 minutos. Se actualiza cada pocos segundos.');
   put('.nst', 'Estado de la conexión con Google Analytics y hora de la última lectura de datos.');
@@ -822,10 +822,16 @@ function nextRenewal(iso) {  // siguiente aniversario de la compra del dominio (
 const inDays = n => n < 0 ? `venció hace ${-n} ${n === -1 ? 'día' : 'días'}` : n === 0 ? 'hoy' : n === 1 ? 'mañana' : `en ${n} días`;
 const urg = n => n < 0 ? 'bad' : n <= 7 ? 'bad' : n <= 30 ? 'warn' : '';
 const wa = p => { let d = String(p).replace(/\D/g, ''); if (d.length === 10) d = '52' + d; return 'https://wa.me/' + d; };
+const DUE_DAYS = 30;  // en General solo aparece lo que vence en este plazo (o ya venció)
+const domainOf = s => (s.url || '').replace(/^https?:\/\/(www\.)?/, '').split(/[/?#]/)[0].toLowerCase();
 function dueItems(sites) {
-  const out = [];
+  const out = [], doms = {};
   sites.forEach(s => {
-    if (s.domain_date) { const d = nextRenewal(s.domain_date); out.push({ s, kind: 'dom', d, n: daysTo(d) }); }
+    if (s.domain_date) {  // varios sitios en el mismo dominio = una sola renovación
+      const d = nextRenewal(s.domain_date), k = (domainOf(s) || s.id) + d.toDateString();
+      if (doms[k]) doms[k].names.push(s.name);
+      else out.push(doms[k] = { s, kind: 'dom', d, n: daysTo(d), names: [s.name] });
+    }
     if (s.owner !== 'propio' && s.maint_next) { const d = dLocal(s.maint_next); out.push({ s, kind: 'mnt', d, n: daysTo(d) }); }
   });
   return out.sort((a, b) => a.n - b.n);
@@ -923,7 +929,7 @@ function siteCard(s) {
   const k = s.kpis?.[0] || {}, p = s.prev?.[0] || {}, h = s.health || {}, live = s.live?.[0]?.activeUsers;
   const st = h.up === true ? ['', 'En línea'] : h.up === false ? ['bad', 'Caído'] : ['na', 'Sin dirección'];
   const dots = (h.hist || []).map((v, i) => `<u class="${v ? '' : 'bad'}" style="--i:${i}"></u>`).join('');
-  const ssl = h.ssl_days != null ? `<span class="pill ${h.ssl_days < 15 ? 'bad' : h.ssl_days < 30 ? 'warn' : ''}">SSL ${h.ssl_days} días</span>` : '';
+  const ssl = h.ssl_days != null ? `<span class="pill ${h.ssl_days < 7 ? 'bad' : h.ssl_days < 14 ? 'warn' : ''}">SSL ${h.ssl_days} días</span>` : '';
   const info = [s.url ? s.url.replace(/^https?:\/\/(www\.)?|\/$/g, '') : 'Sin dirección web', h.ms != null ? h.ms + ' ms' : '', h.code ? 'HTTP ' + h.code : '', h.up === false && h.error ? h.error : ''].filter(Boolean).join(' · ');
   const v = x => x != null ? fmt(x) : '–';
   const nb = (key, x) => `<b${x != null ? ` data-k="${esc(s.id)}-${key}" data-n="${x}"` : ''}>${v(x)}</b>`;
@@ -970,15 +976,15 @@ function renderGeneral(d) {
 }
 let DUE = [];
 function renderDue() {
-  const items = dueItems(CFG.sites);
+  const items = dueItems(CFG.sites).filter(x => x.n <= DUE_DAYS);
   DUE = items;
   $('#gDue').hidden = !items.length;
-  $('#lDue').innerHTML = items.map(({ s, kind, d, n }) => {
+  $('#lDue').innerHTML = items.map(({ s, kind, d, n, names }) => {
     const mnt = kind === 'mnt', u = urg(n);
-    const what = mnt ? `Cobrar mantenimiento${s.maint_amount ? ' · ' + esc(s.maint_amount) : ''}` : 'Renovar dominio';
+    const what = mnt ? `Cobrar mantenimiento${s.maint_amount ? ' · ' + esc(s.maint_amount) : ''}` : `Renovar dominio ${esc(domainOf(s))}`;
     const who = mnt ? [s.client, s.contact_name].filter(Boolean).map(esc).join(' · ') : (s.owner === 'propio' ? 'Sitio propio' : esc(s.client || ''));
     const btns = mnt ? `<div class="acts">${s.contact_phone ? `<a class="btn o" href="${wa(s.contact_phone)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<button class="btn o" data-paid="${esc(s.id)}">Cobrado</button></div>` : '<span></span>';
-    return `<div class="dr ${u}"><i></i><div><b>${esc(s.name)}</b><p class="sub">${what}${who ? ' · ' + who : ''}</p></div>
+    return `<div class="dr ${u}"><i></i><div><b>${esc((names || [s.name]).join(' y '))}</b><p class="sub">${what}${who ? ' · ' + who : ''}</p></div>
       <div class="when"><em>${inDays(n)}</em><small>${fdate(d)}</small></div>${btns}</div>`;
   }).join('');
   const near = items.filter(x => x.n <= 7), g = $('#gSum');
