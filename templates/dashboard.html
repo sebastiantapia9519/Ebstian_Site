@@ -335,6 +335,7 @@ h2[data-tip]{cursor:help;width:fit-content}
   <label>Dirección web<input name="url" placeholder="https://www.mitienda.com"></label>
   <label>Filtrar por dominio (opcional)<input name="hostname" placeholder="www.mitienda.com"><small>Solo si varios sitios comparten la misma propiedad de GA4.</small></label>
   <label>Eventos a seguir (opcional)<textarea name="events" rows="2"></textarea><small>Separados por coma. Vacío usa los eventos de catálogo por defecto.</small></label>
+  <label>Evento de conversión (opcional)<input name="lead_event" maxlength="40" placeholder="generate_lead"><small>Lo que cuenta como meta. Vacío = contacto por WhatsApp (generate_lead). En el cotizador: sign_up.</small></label>
   <fieldset class="fs"><legend>Administración<small>solo tú lo ves</small></legend>
     <label>¿De quién es el sitio?<select name="owner"><option value="cliente">De un cliente</option><option value="propio">Mío (solo seguimiento)</option></select></label>
     <label>Fecha de compra del dominio<input type="date" name="domain_date"><small>Se renueva cada año en esta fecha; te aviso un mes antes.</small></label>
@@ -378,8 +379,13 @@ const LABEL = {
   'Display':'Anuncios gráficos', 'Paid Other':'Otros anuncios', 'Affiliates':'Afiliados', 'Audio':'Audio', 'SMS':'SMS', 'Mobile Push Notifications':'Notificaciones',
   'AI Assistant':'Asistentes de IA', 'smart tv':'Televisión', purchase:'Compró', view_search_results:'Vio resultados de búsqueda',
   form_start:'Empezó un formulario', form_submit:'Envió un formulario', file_download:'Descargó un archivo',
-  video_start:'Empezó un video', video_progress:'Siguió viendo un video', video_complete:'Terminó un video', select_item:'Eligió un producto'
+  video_start:'Empezó un video', video_progress:'Siguió viendo un video', video_complete:'Terminó un video', select_item:'Eligió un producto',
+  sign_up:'Se registró', login:'Inició sesión', calculadora_interaccion:'Usó la calculadora', calculadora_producto:'Cambió de producto en la calculadora',
+  calculadora_cta:'Tocó el botón de la calculadora'
 };
+// Nombre de la conversión según el evento que el sitio usa como meta
+const LEADN = { generate_lead: 'Contactos', sign_up: 'Registros' };
+const leadName = ev => LEADN[ev || 'generate_lead'] || 'Conversiones';
 // GA4 manda estos lugares en inglés
 const PLACE = {
   mexico:'México','united states':'Estados Unidos',canada:'Canadá',spain:'España',peru:'Perú',brazil:'Brasil','united kingdom':'Reino Unido',
@@ -407,7 +413,7 @@ const GEO = {
 };
 const KPIS = [['Usuarios','activeUsers',fmt],['Nuevos','newUsers',fmt],['Sesiones','sessions',fmt],
   ['Páginas vistas','screenPageViews',fmt],['Interacción','engagementRate',pct],['Tiempo por sesión','averageSessionDuration',dur]];
-const FUNNEL = ['view_item_list','view_item','add_to_cart','begin_checkout','generate_lead'];
+const FUNNEL = ['view_item_list','view_item','add_to_cart','begin_checkout'];
 
 let site = CLIENT ? CLIENT.site : localStorage.getItem('site'), days = +localStorage.getItem('days') || 28;
 let view = CLIENT ? 'reporte' : 'general', charts = {}, D = null, map, layer, genFresh = true;
@@ -539,9 +545,10 @@ function drawMap(pl) {
 
 function funnel(ev) {
   const m = Object.fromEntries((ev || []).map(r => [r.eventName, r.eventCount]));
-  const st = FUNNEL.filter(k => m[k]);
+  const lead = D?.lead_event || 'generate_lead';
+  const st = [...FUNNEL, lead].filter(k => m[k]);
   if (!st.length) { $('#lFunnel').innerHTML = '<p class="empty">Aún no hay eventos de catálogo en este periodo.</p>'; return; }
-  $('#lFunnel').innerHTML = st.map((k, i) => `<div class="row" style="--i:${i}" data-tip="${esc(FT[k] + (i ? '\nEquivale al ' + Math.round(m[k] / m[st[i - 1]] * 100) + '% del paso anterior.' : ''))}"><span>${LABEL[k]}</span><em>${fmt(m[k])}</em>
+  $('#lFunnel').innerHTML = st.map((k, i) => `<div class="row" style="--i:${i}" data-tip="${esc((FT[k] || 'Veces que ocurrió este evento.') + (i ? '\nEquivale al ' + Math.round(m[k] / m[st[i - 1]] * 100) + '% del paso anterior.' : ''))}"><span>${LABEL[k] || k}</span><em>${fmt(m[k])}</em>
     <div class="t"><u style="width:${m[k] / m[st[0]] * 100}%"></u></div>
     ${i ? `<small>${Math.round(m[k] / m[st[i - 1]] * 100)}% respecto al paso anterior</small>` : ''}</div>`).join('');
 }
@@ -551,7 +558,7 @@ function insights(d, pl) {
   const total = (d.channels || []).reduce((a, r) => a + r.sessions, 0), ch = d.channels?.[0];
   const dv = d.devices?.[0], dvt = (d.devices || []).reduce((a, r) => a + r.activeUsers, 0);
   const it = (d.items || []).find(r => r.itemName !== '(not set)');
-  const lead = (d.events || []).find(r => r.eventName === 'generate_lead');
+  const le = d.lead_event || 'generate_lead', lead = (d.events || []).find(r => r.eventName === le);
   if (c.activeUsers != null) {
     const x = p.activeUsers ? Math.round((c.activeUsers - p.activeUsers) / p.activeUsers * 100) : null;
     out.push(`El sitio recibió ${fmt(c.activeUsers)} visitantes en ${fmt(c.sessions)} visitas${x == null ? '.' : x >= 0 ? `, ${x}% más que en el periodo anterior.` : `, ${Math.abs(x)}% menos que en el periodo anterior.`}`);
@@ -560,7 +567,9 @@ function insights(d, pl) {
   if (dv && dvt) out.push(`${Math.round(dv.activeUsers / dvt * 100)}% de los visitantes entró desde ${(LABEL[dv.deviceCategory] || dv.deviceCategory).toLowerCase()}.`);
   if (pl[0]) out.push(`Los visitantes se conectan sobre todo desde ${pl[0].name}.`);
   if (it) out.push(`El producto más visto fue “${it.itemName}”, con ${fmt(it.itemsViewed)} vistas y ${fmt(it.itemsAddedToCart)} veces agregado a la bolsa.`);
-  if (lead) out.push(`${fmt(lead.eventCount)} personas se pusieron en contacto por WhatsApp.`);
+  if (lead) out.push(le === 'generate_lead' ? `${fmt(lead.eventCount)} personas se pusieron en contacto por WhatsApp.`
+    : le === 'sign_up' ? `${fmt(lead.eventCount)} ${lead.eventCount === 1 ? 'persona creó su cuenta' : 'personas crearon su cuenta'}.`
+    : `${fmt(lead.eventCount)} conversiones (${LABEL[le] || le}).`);
   return out;
 }
 
@@ -673,6 +682,8 @@ const MT = {
   'Tiempo por sesión': 'Tiempo promedio que una persona está activa en el sitio durante una visita.',
   'Activos ahora': 'Personas con actividad en los últimos 30 minutos, según el tiempo real de GA4.',
   'Contactos': 'Veces que alguien abrió WhatsApp desde tu sitio (evento generate_lead). Es tu conversión final.',
+  'Registros': 'Personas que crearon su cuenta (evento sign_up). Es la conversión final de este sitio.',
+  'Conversiones': 'Suma de la meta de cada sitio: contactos por WhatsApp en las tiendas y registros en el cotizador.',
   'Sitios en línea': 'Sitios que respondieron al chequeo de este servidor. Los que no tienen dirección web no se cuentan.'
 };
 const H2T = {
@@ -701,7 +712,8 @@ const FT = {
   view_item: 'Veces que alguien abrió un producto para verlo a detalle.',
   add_to_cart: 'Veces que alguien agregó un producto a la bolsa. Muestra interés real.',
   begin_checkout: 'Veces que alguien inició el pedido para enviarlo.',
-  generate_lead: 'Veces que alguien abrió WhatsApp para contactarte. Es tu conversión final.'
+  generate_lead: 'Veces que alguien abrió WhatsApp para contactarte. Es tu conversión final.',
+  sign_up: 'Personas que crearon su cuenta. Es la conversión final de este sitio.'
 };
 const UNITS = { '#lPlaces': 'personas', '#lPages': 'vistas', '#lItems': 'vistas', '#lSearch': 'búsquedas', '#lvPages': 'personas activas', '#lvCities': 'personas activas' };
 const rowTip = (el, name, v, tot) => `${name}\n${fmt(v)} ${UNITS[el] || 'veces'} · ${tot ? Math.round(v / tot * 100) : 0}% del total de esta lista`;
@@ -863,7 +875,7 @@ function openForm(s) {
   const f = $('#frm').elements;
   $('#dlgT').textContent = s ? 'Editar sitio' : 'Agregar sitio';
   f.name.value = s?.name || ''; f.property_id.value = s?.property_id || ''; f.url.value = s?.url || '';
-  f.hostname.value = s?.hostname || ''; f.events.value = (s?.events || []).join(', ');
+  f.hostname.value = s?.hostname || ''; f.events.value = (s?.events || []).join(', '); f.lead_event.value = s?.lead_event || '';
   f.events.placeholder = CFG.ev.join(', ');
   f.owner.value = s?.owner || 'cliente'; f.maint_months.value = String(s?.maint_months || 6);
   ['domain_date', 'client', 'maint_next', 'maint_amount', 'contact_name', 'contact_phone', 'contact_email', 'notes'].forEach(k => f[k].value = s?.[k] || '');
@@ -884,7 +896,7 @@ $('#frm').onsubmit = async e => {
   const f = e.target.elements, ok = $('#frmOk');
   ok.disabled = true; ok.textContent = 'Probando conexión…'; $('#frmErr').textContent = '';
   try {
-    const d = await send('POST', '/api/sites', { id: editing?.id, name: f.name.value, property_id: f.property_id.value, url: f.url.value, hostname: f.hostname.value, events: f.events.value,
+    const d = await send('POST', '/api/sites', { id: editing?.id, name: f.name.value, property_id: f.property_id.value, url: f.url.value, hostname: f.hostname.value, events: f.events.value, lead_event: f.lead_event.value,
       ...Object.fromEntries(['owner', 'domain_date', 'client', 'maint_next', 'maint_months', 'maint_amount', 'contact_name', 'contact_phone', 'contact_email', 'notes'].map(k => [k, f[k].value])) });
     $('#dlg').close(); site = d.site.id;
     await loadSettings(); sync(); load();
@@ -922,7 +934,7 @@ function siteCard(s) {
     <div class="gm"><div><span>Activos ahora</span>${nb('live', live)}</div>
       <div><span>Visitantes</span>${nb('users', k.activeUsers)}${k.activeUsers != null ? delta(k.activeUsers, p.activeUsers) : ''}</div>
       <div><span>Sesiones</span>${nb('ses', k.sessions)}</div>
-      <div><span>Contactos</span>${nb('leads', leads)}</div></div>
+      <div><span>${leadName(s.lead_event)}</span>${nb('leads', leads)}</div></div>
     <div class="gt">${spark((s.daily || []).map(r => r.activeUsers))}
       <div class="gf"><span class="dots">${dots}</span>${ssl}</div></div></div>`;
 }
@@ -949,7 +961,7 @@ function renderGeneral(d) {
   summary(ss);
   const cards = [['Activos ahora', s => s.live?.[0]?.activeUsers], ['Visitantes', s => s.kpis?.[0]?.activeUsers, s => s.prev?.[0]?.activeUsers],
     ['Sesiones', s => s.kpis?.[0]?.sessions, s => s.prev?.[0]?.sessions], ['Páginas vistas', s => s.kpis?.[0]?.screenPageViews, s => s.prev?.[0]?.screenPageViews],
-    ['Contactos', s => s.leads?.[0]?.eventCount]];
+    [ss.every(s => (s.lead_event || 'generate_lead') === 'generate_lead') ? 'Contactos' : 'Conversiones', s => s.leads?.[0]?.eventCount]];
   $('#gKpis').innerHTML = cards.map(([l, f, p], i) => `<div class="card kpi"><span>${l}</span><b data-k="g${i}" data-n="${sum(f)}">${fmt(sum(f))}</b>${p ? delta(sum(f), sum(p)) : ''}</div>`).join('');
   $('#gSites').innerHTML = ss.map(siteCard).join('') || '<div class="gs"><p class="empty">Aún no hay sitios. Agrégalos en Ajustes.</p></div>';
   document.querySelectorAll('#gKpis [data-n],#gSites [data-n]').forEach(el => tween(el.dataset.k, el, +el.dataset.n, fmt));

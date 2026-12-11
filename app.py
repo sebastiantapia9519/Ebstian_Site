@@ -212,12 +212,18 @@ def gather(jobs):
     return out
 
 
+def lead_event(site):
+    """Evento que cuenta como conversión del sitio: contacto por WhatsApp salvo que se indique otro."""
+    return site.get("lead_event") or "generate_lead"
+
+
 def build(site, days):
     s, e = f"{days}daysAgo", "today"
     ps, pe = f"{days * 2}daysAgo", f"{days + 1}daysAgo"
     K = ["activeUsers", "newUsers", "sessions", "screenPageViews", "engagementRate", "averageSessionDuration"]
-    ev = site.get("events", DEFAULT_EVENTS)
-    return gather({
+    lead = lead_event(site)
+    ev = list(dict.fromkeys(site.get("events", DEFAULT_EVENTS) + [lead]))
+    out = gather({
         "kpis": lambda: run(site, [], K, s, e, 1),
         "prev": lambda: run(site, [], K, ps, pe, 1),
         "daily": lambda: run(site, ["date"], ["activeUsers", "sessions", "screenPageViews"], s, e, 400),
@@ -230,6 +236,8 @@ def build(site, days):
         "items": lambda: run(site, ["itemName"], ["itemsViewed", "itemsAddedToCart"], s, e, 10, "itemsViewed"),
         "searches": lambda: run(site, ["searchTerm"], ["eventCount"], s, e, 10, "eventCount"),
     })
+    out["lead_event"] = lead
+    return out
 
 
 def build_live(site):
@@ -408,11 +416,11 @@ def site_overview(site, days):
         "kpis": lambda: run(site, [], K, s, e, 1),
         "prev": lambda: run(site, [], K, ps, pe, 1),
         "daily": lambda: run(site, ["date"], ["activeUsers"], s, e, 400),
-        "leads": lambda: run(site, ["eventName"], ["eventCount"], s, e, 1, None, ["generate_lead"]),
+        "leads": lambda: run(site, ["eventName"], ["eventCount"], s, e, 1, None, [lead_event(site)]),
         "live": lambda: None if site.get("hostname") else rt(site, [], ["activeUsers"], 1),
         "health": lambda: check_site(site),
     })
-    out.update(id=site["id"], name=site["name"], url=site.get("url", ""))
+    out.update(id=site["id"], name=site["name"], url=site.get("url", ""), lead_event=lead_event(site))
     return out
 
 
@@ -446,6 +454,9 @@ def _clean(d, old=None):
     events = [e for e in re.split(r"[,\s]+", str(d.get("events", ""))) if e]
     if events:
         site["events"] = events
+    lead = re.sub(r"[^a-z0-9_]", "", str(d.get("lead_event", "")).strip().lower())[:40]
+    if lead and lead != "generate_lead":
+        site["lead_event"] = lead
     site.update(_admin(d))
     if site["owner"] == "cliente" and (old or {}).get("maint_last_paid"):
         site["maint_last_paid"] = old["maint_last_paid"]
