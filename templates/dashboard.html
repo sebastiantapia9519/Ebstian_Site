@@ -126,6 +126,32 @@ h2{font:500 19px/1.25 var(--f);margin:0 0 16px}
 .client .mlogo{display:grid!important;margin-right:auto}
 .client .main{padding-bottom:30px}
 
+/* ---- Reporte del cliente ---- */
+.eyebrow{margin:0 0 6px;color:var(--mute);font-size:14px;letter-spacing:.06em;text-transform:uppercase}
+.verdict{border-left:6px solid var(--mute);padding:24px 24px 22px}
+.verdict.up{border-color:var(--good)}.verdict.dn{border-color:var(--b)}.verdict.eq{border-color:var(--a)}
+.verdict .vh{font:500 clamp(26px,3.6vw,36px)/1.15 var(--f);margin:0 0 10px;cursor:default}
+.verdict .vb{margin:0 0 18px;font-size:18px;max-width:62ch}
+.verdict .ins:empty{display:none}
+.rk .kpi{display:flex;flex-direction:column}
+.rk .kpi .d{font-size:14px}
+.rk .kpi b{font-size:clamp(26px,7.4vw,32px);white-space:nowrap}
+.kpi .ex{margin:10px 0 0;color:var(--mute);font-size:14px;line-height:1.4}
+.kpi.hl b{color:var(--r)}
+.cap{margin:14px 0 0;color:var(--mute)}.cap b{color:var(--ink);font-weight:500}
+.stat{margin:0;font-size:20px}.stat b{font:500 56px/1 var(--f);margin-right:6px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:4px;counter-reset:s}
+.steps li{position:relative;padding:10px 0 10px 40px;border-top:1px solid var(--line)}
+.steps li:first-child{border-top:0}
+.steps li::before{counter-increment:s;content:counter(s);position:absolute;left:0;top:10px;width:26px;height:26px;display:grid;place-items:center;border-radius:50%;background:var(--well);color:var(--mute);font-size:14px}
+.steps li:last-child::before{background:var(--r);color:#fff}
+.steps b{font-weight:500;font-size:20px;margin-right:4px}
+.steps small{display:block;color:var(--mute);font-size:14px}
+.recs ol{margin:0;padding-left:22px;display:grid;gap:12px;max-width:72ch}
+.recs li::marker{color:var(--r);font-weight:600}
+.gloss summary{cursor:pointer;font-weight:500}
+.gloss p{margin-top:10px;max-width:72ch}
+
 /* ---- Saludo (General) ---- */
 .hero{overflow:hidden;min-height:150px;padding:28px 24px;display:flex;flex-direction:column;justify-content:center;background:var(--well)}
 .hero h1{font:500 clamp(32px,4.6vw,52px)/1.05 var(--f);letter-spacing:-.02em;margin:0}
@@ -390,7 +416,9 @@ const leadName = ev => LEADN[ev || 'generate_lead'] || 'Conversiones';
 const PLACE = {
   mexico:'México','united states':'Estados Unidos',canada:'Canadá',spain:'España',peru:'Perú',brazil:'Brasil','united kingdom':'Reino Unido',
   germany:'Alemania',france:'Francia',italy:'Italia',panama:'Panamá','dominican republic':'República Dominicana',japan:'Japón',
-  'mexico city':'Ciudad de México','state of mexico':'Estado de México'
+  'mexico city':'Ciudad de México','state of mexico':'Estado de México','nuevo leon':'Nuevo León','san nicolas de los garza':'San Nicolás de los Garza',
+  'san pedro garza garcia':'San Pedro Garza García','general escobedo':'General Escobedo',michoacan:'Michoacán',queretaro:'Querétaro',
+  'san luis potosi':'San Luis Potosí',yucatan:'Yucatán',cancun:'Cancún',merida:'Mérida',leon:'León','tuxtla gutierrez':'Tuxtla Gutiérrez'
 };
 const place = n => PLACE[norm(n)] || n;
 const GEO = {
@@ -581,32 +609,175 @@ function insights(d, pl) {
   return out;
 }
 
+// ---- Reporte para el cliente: en palabras de persona, no de analista ----
+// Qué significa cada canal, dicho como lo diría alguien que no sabe de marketing.
+const CH_HUMAN = {
+  'Direct': 'Escribieron tu dirección, te tenían guardado o abrieron un enlace por WhatsApp.',
+  'Organic Search': 'Te encontraron buscando en Google, sin anuncio.',
+  'Organic Social': 'Llegaron desde tus redes: Instagram, Facebook, TikTok…',
+  'Paid Social': 'Llegaron por un anuncio pagado en redes.',
+  'Paid Search': 'Llegaron por un anuncio en Google.',
+  'Referral': 'Llegaron desde un enlace en otra página.',
+  'Unassigned': 'Google no alcanzó a saber de dónde venían.',
+  'Email': 'Llegaron desde un correo.',
+  'AI Assistant': 'Les recomendó tu sitio un asistente como ChatGPT.'
+};
+const LEAD_HUMAN = {
+  generate_lead: ['Te escribieron por WhatsApp', 'Veces que alguien tocó el botón para escribirte. Es lo que más importa: son clientes posibles.'],
+  sign_up: ['Crearon su cuenta', 'Personas que se registraron. Es la meta principal del sitio.']
+};
+const STEP_HUMAN = {
+  view_item_list: 'se abrió el catálogo', view_item: 'se abrió un producto', add_to_cart: 'se agregó algo a la bolsa',
+  begin_checkout: 'se empezó un pedido', generate_lead: 'te escribieron por WhatsApp', sign_up: 'se creó una cuenta'
+};
+const durH = s => { s = Math.round(s || 0); const m = Math.floor(s / 60); return m ? `${m} min ${String(s % 60).padStart(2, '0')} s` : `${s} s`; };
+const hourH = h => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
+const tenths = x => Math.max(1, Math.round(x * 10));  // "8 de cada 10"
+
+function deltaH(c, p) {
+  if (c == null) return '';
+  if (!p) return '<span class="d na">Primer periodo: aún no hay con qué comparar</span>';
+  const x = Math.round((c - p) / p * 100);
+  if (Math.abs(x) < 3) return '<span class="d na">Casi igual que el periodo anterior</span>';
+  return `<span class="d ${x > 0 ? 'up' : 'dn'}">${x > 0 ? '▲' : '▼'} ${grow(c, p)} que el periodo anterior</span>`;
+}
+// "23% más", o "3 veces más" cuando se duplica o más (los porcentajes enormes no le dicen nada a nadie).
+function grow(c, p) {
+  const x = (c - p) / p;
+  if (x >= 1) { const t = c / p; return `${t < 10 ? t.toFixed(1).replace(/\.0$/, '') : Math.round(t)} veces más`; }
+  return `${Math.abs(Math.round(x * 100))}% ${x > 0 ? 'más' : 'menos'}`;
+}
+
+function verdict(c, p) {
+  const x = c.activeUsers != null && p.activeUsers ? (c.activeUsers - p.activeUsers) / p.activeUsers : null;
+  if (c.activeUsers == null) return ['na', 'Aún no hay datos', 'En cuanto lleguen las primeras visitas, aquí verás cómo le va a tu sitio.'];
+  if (x == null) return ['na', `${fmt(c.activeUsers)} personas conocieron tu sitio`, 'Es el primer periodo con datos, así que todavía no hay contra qué comparar. Este es tu punto de partida.'];
+  if (x >= .1) return ['up', `Buen periodo: llegó más gente`, `Tu sitio recibió ${grow(c.activeUsers, p.activeUsers)} visitantes que en los ${days} días anteriores. Vamos bien.`];
+  if (x <= -.1) return ['dn', 'Periodo más tranquilo', `Llegaron ${Math.round(-x * 100)}% menos visitantes que en los ${days} días anteriores. Es normal que suba y baje; abajo te dejo ideas para darle un empujón.`];
+  return ['eq', 'Periodo estable', `Las visitas se mantuvieron parecidas a los ${days} días anteriores. Constancia es buena señal.`];
+}
+
+function recommendations(d, pl, hourBest) {
+  const out = [], c = d.kpis?.[0] || {}, p = d.prev?.[0] || {};
+  const dvt = (d.devices || []).reduce((a, r) => a + r.activeUsers, 0), mob = (d.devices || []).find(r => r.deviceCategory === 'mobile');
+  const cht = (d.channels || []).reduce((a, r) => a + r.sessions, 0), chOf = k => (d.channels || []).filter(r => k.includes(r.sessionDefaultChannelGroup)).reduce((a, r) => a + r.sessions, 0);
+  const ev = Object.fromEntries((d.events || []).map(r => [r.eventName, r.eventCount]));
+  if (p.activeUsers && c.activeUsers < p.activeUsers * .9) out.push('Las visitas bajaron un poco. Compartir el enlace del sitio en tus historias o estados de WhatsApp esta semana suele traerlas de vuelta rápido.');
+  if (cht && chOf(['Organic Social', 'Paid Social']) / cht < .15) out.push('Casi nadie llega desde tus redes sociales. Pon el enlace del sitio en tu biografía de Instagram y menciónalo cuando publiques.');
+  if (dvt && mob && mob.activeUsers / dvt >= .6) out.push(`${tenths(mob.activeUsers / dvt)} de cada 10 personas te ven desde el celular. Cuando subas fotos o promociones, piensa primero en cómo se ven en el teléfono.`);
+  if (hourBest != null) out.push(`Tu público está más activo cerca de las ${hourBest}. Es buen momento para publicar en redes o contestar mensajes.`);
+  const seen = ev.view_item, added = ev.add_to_cart;
+  if (seen > 30 && added != null && added / seen < .05) out.push('Muchos abren tus productos pero pocos los agregan a la bolsa. Fotos claras, precio visible y una descripción corta ayudan a decidir.');
+  if (d.searches?.[0]) out.push(`Lo que más buscan dentro de tu sitio es “${d.searches[0].searchTerm}”. Si lo tienes, ponlo a la vista en la página principal.`);
+  if (cht && chOf(['Organic Search']) / cht < .1) out.push('Pocas personas te encuentran en Google. Pedir a tus clientes una reseña en Google Maps ayuda a que aparezcas más.');
+  return out.slice(0, 3);
+}
+
+// Lo que el cliente quiere saber primero: quién lo contactó, qué gustó y de dónde son.
+function highlights(d, pl, leads, le) {
+  const out = [], ti = topItems(d), it = ti.rows[0];
+  if (leads) out.push(le === 'generate_lead' ? `${fmt(leads)} ${leads === 1 ? 'vez te escribieron' : 'veces te escribieron'} por WhatsApp desde el sitio.`
+    : le === 'sign_up' ? `${fmt(leads)} ${leads === 1 ? 'persona creó su cuenta' : 'personas crearon su cuenta'}.` : `La meta del sitio se cumplió ${fmt(leads)} veces.`);
+  if (it) out.push(ti.byCart ? `Lo que más agregaron a la bolsa: “${it.itemName}”.` : `Lo que más llamó la atención: “${it.itemName}”.`);
+  if (pl[0]) out.push(`La mayoría de tus visitantes son de ${pl[0].name}${pl[1] ? ` y ${pl[1].name}` : ''}.`);
+  return out;
+}
+
 function report(d, pl) {
   const c = d.kpis?.[0] || {}, p = d.prev?.[0] || {}, s = cur();
   const fd = x => x.toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' });
   const end = new Date(), start = new Date(Date.now() - days * 864e5);
-  const list = (rows, lab, val) => rows && rows.length ? rows.slice(0, 5).map((r, i) => `<div class="row" style="--i:${i}"><span>${esc(lab(r))}</span><em>${fmt(r[val])}</em></div>`).join('') : '<p class="empty">Sin datos en este periodo.</p>';
   const link = !CLIENT && s.token ? `${location.origin}/reporte/${s.id}?t=${s.token}` : '';
+  const le = d.lead_event || 'generate_lead', [leadT, leadEx] = LEAD_HUMAN[le] || [LABEL[le] || 'Conversiones', 'Veces que se cumplió la meta principal del sitio.'];
+  const leads = (d.events || []).find(r => r.eventName === le)?.eventCount ?? 0;
+  const dl = d.daily || [], dt = x => new Date(+x.slice(0, 4), +x.slice(4, 6) - 1, +x.slice(6));
+  const best = dl.reduce((a, r) => (!a || r.activeUsers > a.activeUsers ? r : a), null);
+  const hr = Array.from({ length: 24 }, (_, i) => (d.hours || []).find(r => +r.hour === i)?.sessions || 0);
+  const hMax = Math.max(...hr), hTop = hr.map((v, i) => v === hMax ? hourH(i) : null).filter(Boolean).slice(0, 3);
+  const hBest = hMax ? hTop.join(hTop.length > 2 ? ', ' : ' y ').replace(/, ([^,]+)$/, ' y $1') : null;
+  const [tone, head, body] = verdict(c, p);
+  const rows = (items, lab, val, sub) => items.map((r, i) => `<div class="row" style="--i:${i}"><span>${esc(lab(r))}</span><em>${fmt(r[val])}</em>
+    <div class="t"><u style="width:${r[val] / Math.max(...items.map(x => x[val]), 1) * 100}%"></u></div>${sub ? `<small>${esc(sub(r))}</small>` : ''}</div>`).join('');
+
+  // Números grandes, cada uno con su explicación a la vista (en el celular no hay "pasar el cursor").
+  const tiles = [
+    ['Personas que te visitaron', c.activeUsers, p.activeUsers, fmt, 'Cada persona cuenta una vez, aunque haya entrado varios días.'],
+    ['Visitas en total', c.sessions, p.sessions, fmt, 'Cada vez que alguien abrió tu sitio. Una persona puede venir varias veces.'],
+    [leadT, leads, null, fmt, leadEx],
+    ['Tiempo promedio en tu sitio', c.averageSessionDuration, p.averageSessionDuration, durH, 'Cuánto se queda alguien en cada visita. Más tiempo = más interés.']
+  ];
+
+  // Cómo te encuentran
+  const cht = (d.channels || []).reduce((a, r) => a + r.sessions, 0);
+  const chRows = (d.channels || []).slice(0, 5);
+  // Dispositivos
+  const dvt = (d.devices || []).reduce((a, r) => a + r.activeUsers, 0), dv = d.devices?.[0];
+  // Embudo en frases: "de cada 100 que..., N ..."
+  const ev = Object.fromEntries((d.events || []).map(r => [r.eventName, r.eventCount]));
+  const steps = [...FUNNEL, le].filter((k, i, a) => ev[k] && a.indexOf(k) === i);
+  const ti = topItems(d);
+  const recs = recommendations(d, pl, hBest);
+  const pagesH = (d.pages || []).map(r => ({ ...r, name: r.pagePath === '/' ? 'Página principal' : decodeURIComponent(r.pagePath).replace(/^\/|\/$/g, '').replace(/[-_/]+/g, ' ') }));
+
   $('#rep').innerHTML = `
-  <div class="card rh"><div class="rl"><span class="logo"><img src="${LOGO}" alt="ST"></span><h1>Reporte de ${esc(s.name)}</h1></div>
+  <div class="card rh"><div class="rl"><span class="logo"><img src="${LOGO}" alt="ST"></span><h1>Así le fue a ${esc(s.name)}</h1></div>
     <p class="sub">Del ${fd(start)} al ${fd(end)} · comparado con los ${days} días anteriores</p>
     <div class="acts noprint" style="margin-top:12px"><button class="btn" onclick="window.print()">Guardar como PDF</button>
     ${link ? `<button class="btn o" id="cp">Copiar enlace para el cliente</button>` : ''}</div></div>
-  <div class="card"><h2>Lo más importante</h2><ul class="ins">${insights(d, pl).map(t => `<li>${esc(t)}</li>`).join('') || '<li>Aún no hay datos suficientes.</li>'}</ul></div>
-  <div class="kpis k4">${KPIS.slice(0, 4).map(([l, k, f]) => `<div class="card kpi"><span>${l}</span><b data-k="r${k}" data-n="${c[k] ?? ''}">${c[k] != null ? f(c[k]) : '–'}</b>${delta(c[k], p[k], f)}</div>`).join('')}</div>
+
+  <div class="card verdict ${tone}"><p class="eyebrow">En pocas palabras</p><h2 class="vh">${esc(head)}</h2><p class="vb">${esc(body)}</p>
+    <ul class="ins">${highlights(d, pl, leads, le).map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>
+
+  <div class="kpis k4 rk">${tiles.map(([l, v, pv, f, ex], i) => `<div class="card kpi${i === 2 ? ' hl' : ''}"><span>${l}</span><b data-k="r${i}" data-n="${v ?? ''}" data-f="${f === durH ? 'dur' : 'n'}">${v != null ? f(v) : '–'}</b>${pv !== null ? deltaH(v, pv) : ''}<p class="ex">${ex}</p></div>`).join('')}</div>
+
+  ${dl.length > 1 ? `<div class="card"><h2>Personas que te visitaron, día por día</h2><div class="cv"><canvas id="rDaily"></canvas></div>
+    ${best ? `<p class="cap">Tu mejor día fue el <b>${dt(best.date).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })}</b>, con ${fmt(best.activeUsers)} ${best.activeUsers === 1 ? 'persona' : 'personas'}.</p>` : ''}</div>` : ''}
+
   <div class="grid">
-    <div class="card"><h2>${topItems(d).title}</h2>${list(topItems(d).rows, r => r.itemName, topItems(d).val)}</div>
-    <div class="card"><h2>Cómo llegan</h2>${list(d.channels, r => LABEL[r.sessionDefaultChannelGroup] || r.sessionDefaultChannelGroup, 'sessions')}</div>
-    <div class="card"><h2>Desde dónde se conectan</h2>${list(pl, r => r.name, 'users')}</div>
-    <div class="card"><h2>Páginas más visitadas</h2>${list(d.pages, r => r.pagePath, 'screenPageViews')}</div>
+    <div class="card"><h2>Cómo te encuentran</h2>${chRows.length ? chRows.map((r, i) => { const k = r.sessionDefaultChannelGroup, pc = Math.round(r.sessions / cht * 100);
+      return `<div class="row" style="--i:${i}"><span>${esc(LABEL[k] || k)}</span><em>${pc}%</em><div class="t"><u style="width:${pc}%"></u></div><small>${esc(CH_HUMAN[k] || '')}</small></div>`; }).join('') : '<p class="empty">Sin datos en este periodo.</p>'}</div>
+    <div class="card"><h2>Desde dónde te ven</h2>${dv && dvt ? `<p class="stat"><b>${tenths(dv.activeUsers / dvt)}</b> de cada 10</p>
+      <p class="sub">personas te visitaron desde ${(LABEL[dv.deviceCategory] || dv.deviceCategory).toLowerCase()}.</p>
+      <div class="share" style="margin-top:16px">${d.devices.map((r, i) => `<u style="flex:${r.activeUsers} 1 0;--k:var(${PAL[i]})"></u>`).join('')}</div>
+      <div class="leg">${d.devices.map((r, i) => `<span style="--k:var(${PAL[i]})"><i></i>${esc(LABEL[r.deviceCategory] || r.deviceCategory)} <em>${Math.round(r.activeUsers / dvt * 100)}%</em></span>`).join('')}</div>` : '<p class="empty">Sin datos en este periodo.</p>'}
+      ${pl.length ? `<h2 style="margin-top:28px">De dónde son</h2>${rows(pl.slice(0, 5), r => r.name, 'users')}` : ''}</div>
   </div>
+
+  ${hMax ? `<div class="card"><h2>A qué hora te visitan</h2><div class="cv sm"><canvas id="rHours"></canvas></div>
+    <p class="cap">${hTop.length > 1 ? 'Las horas con más visitas son alrededor de las' : 'La hora con más visitas es alrededor de las'} <b>${hBest}</b>.</p></div>` : ''}
+
+  ${ti.rows.length || steps.length > 1 ? `<div class="grid">
+    ${ti.rows.length ? `<div class="card"><h2>${ti.byCart ? 'Lo que más agregaron a la bolsa' : 'Lo que más les interesó'}</h2>${rows(ti.rows.slice(0, 6), r => r.itemName, ti.val, ti.byCart ? null : r => `${fmt(r.itemsViewed)} vistas · ${fmt(r.itemsAddedToCart)} a la bolsa`)}</div>` : ''}
+    ${steps.length > 1 ? `<div class="card"><h2>Del interés al contacto</h2><p class="sub" style="margin:-6px 0 16px">Cuántas veces pasó cada paso, del primer vistazo hasta el contacto.</p>
+      <ol class="steps">${steps.map((k, i) => `<li><b>${fmt(ev[k])}</b> veces ${STEP_HUMAN[k] || LABEL[k] || k}${i && ev[k] < ev[steps[i - 1]] ? `<small>${Math.max(1, Math.round(ev[k] / ev[steps[i - 1]] * 100))} de cada 100 del paso anterior siguieron aquí</small>` : ''}</li>`).join('')}</ol></div>` : ''}
+  </div>` : (pagesH.length > 1 ? `<div class="card"><h2>Las páginas que más vieron</h2>${rows(pagesH.slice(0, 6), r => r.name, 'screenPageViews')}</div>` : '')}
+
+  ${recs.length ? `<div class="card recs"><h2>Ideas para el próximo periodo</h2><ol>${recs.map(t => `<li>${esc(t)}</li>`).join('')}</ol></div>` : ''}
+
+  <div class="card gloss noprint"><details><summary>¿De dónde salen estos números?</summary>
+    <p class="sub">Vienen de Google Analytics, la herramienta de Google que cuenta las visitas de tu sitio sin guardar datos personales de nadie. Son aproximados: algunas personas usan bloqueadores y no se cuentan, así que la cifra real suele ser un poco más alta. Las visitas de prueba y de administración ya están descontadas.</p></details></div>
   <svg class="sign" viewBox="269 247 1582 729" role="img" aria-label="Sebastián Tapia"><use href="/static/logo/st-logo.svg#logo"/></svg>`;
+
   document.querySelectorAll('#rep .kpi b[data-n]').forEach(el => {
-    const k = el.dataset.k.slice(1), f = (KPIS.find(x => x[1] === k) || [])[2];
-    if (f && el.dataset.n !== '') tween('rep' + site + k, el, +el.dataset.n, f);
+    if (el.dataset.n !== '') tween('rep' + site + el.dataset.k, el, +el.dataset.n, el.dataset.f === 'dur' ? durH : fmt);
   });
+  if ($('#rDaily')) {
+    const col = css('--a');
+    chart('rDaily', { type: 'line', data: { labels: dl.map(r => dt(r.date).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })),
+      datasets: [{ label: 'Personas', data: dl.map(r => r.activeUsers), borderColor: col, borderWidth: 2.5, tension: .35, fill: true,
+        pointRadius: dl.map(r => r === best ? 5 : 0), pointBackgroundColor: css('--r'), pointBorderColor: css('--r'), pointHoverRadius: 6,
+        backgroundColor: cx => { const a = cx.chart.chartArea; if (!a) return col; const g = cx.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom); g.addColorStop(0, col + '40'); g.addColorStop(1, col + '00'); return g; } }] },
+      options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false },
+        tooltip: { callbacks: { label: c => ` ${fmt(c.parsed.y)} ${c.parsed.y === 1 ? 'persona' : 'personas'}` } } }, scales: axes() } });
+  }
+  if ($('#rHours')) {
+    chart('rHours', { type: 'bar', data: { labels: hr.map((_, i) => hourH(i)), datasets: [{ data: hr, backgroundColor: hr.map(v => css(v === hMax ? '--r' : '--a')), borderRadius: 0 }] },
+      options: { maintainAspectRatio: false, plugins: { legend: { display: false },
+        tooltip: { callbacks: { title: i => 'A las ' + i[0].label, label: c => ` ${fmt(c.parsed.y)} visitas` } } }, scales: axes() } });
+  }
   if (link) $('#cp').onclick = async () => { try { await navigator.clipboard.writeText(link); $('#cp').textContent = '¡Enlace copiado!'; } catch { prompt('Copia el enlace:', link); } };
 }
+addEventListener('beforeprint', () => Object.values(charts).forEach(c => c.resize()));
 
 let lastK = '';
 function render(d) {
