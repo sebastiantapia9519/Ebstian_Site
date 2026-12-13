@@ -38,15 +38,20 @@
   }));
 
   const thoughts = [
-    'Se vale hacer cosas solo porque son divertidas.',
-    'Internet antes se sentía como un lugar. Quizá todavía puede serlo.',
-    'Una buena canción hace que un martes cualquiera parezca de película.',
-    'En algún lugar, alguien está teniendo el mejor día de su vida y todavía no lo sabe.',
-    'No todo lo interesante tiene que volverse un proyecto.',
-    'Seguro hay siete pestañas abiertas en la cabeza de alguien ahora mismo.',
-    'Toma el camino largo. Aunque solo estés navegando.',
-    'El mejor marcador es el que sí vuelves a abrir.',
-    'Haz algo pequeño. Que sea raro. Súbelo a internet.'
+    'Nada tiene sentido, por eso hay que ponerle buena música.',
+    'Se vale hacer cosas solo porque son divertidas. Y también porque son raras.',
+    'Una buena canción hace que un martes cualquiera parezca de película. Una de Tarantino, pero película.',
+    'Si un superhéroe sonríe demasiado en la tele, desconfía.',
+    'En alguna dimensión ya terminé todos mis proyectos. En esta, no.',
+    'Las palomas no tienen crías visibles. Solo digo.',
+    'Ser adulto es buscar "dolor raro en la rodilla" y aceptar el peor diagnóstico.',
+    'Somos polvo de estrellas con ansiedad y Wi-Fi.',
+    'Ningún papá que dice "tenemos que hablar" trae buenas noticias. Invincible lo sabe.',
+    'Dormir 8 horas es un mito, como el café que no da ansiedad.',
+    'Mi playlist triste tiene más horas de uso que mi gimnasio.',
+    'El universo es enorme, frío e indiferente. Igual que el aire acondicionado de la oficina.',
+    'Haz algo pequeño. Que sea raro. Súbelo a internet.',
+    'Todo pasa por algo. Normalmente por no leer las instrucciones.'
   ];
   let lastThought = -1;
   let tone = 0;
@@ -117,5 +122,42 @@
       }
     }
   };
-  if (slabs) { drawSlabs(); slabs.addEventListener('click', drawSlabs); }
+  // Sonido al armar: cada columna "cae" con un golpecito de madera, afinado al azar en una escala menor.
+  // Se genera en el navegador (sin archivos) y solo suena cuando alguien hace clic.
+  let audio;
+  const SCALE = [0, 3, 5, 7, 10, 12, 15];  // pentatónica menor: cualquier combinación suena bien
+  const tok = (ctx, when, freq, gain) => {
+    const osc = ctx.createOscillator(), env = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq * 1.6, when);
+    osc.frequency.exponentialRampToValueAtTime(freq, when + 0.03);
+    env.gain.setValueAtTime(0.0001, when);
+    env.gain.exponentialRampToValueAtTime(gain, when + 0.005);
+    env.gain.exponentialRampToValueAtTime(0.0001, when + 0.22);
+    osc.connect(env).connect(ctx.destination);
+    osc.start(when); osc.stop(when + 0.25);
+    // un poquito de ruido para que suene a bloque y no a teclado de juguete
+    const noise = ctx.createBufferSource(), buf = ctx.createBuffer(1, ctx.sampleRate * 0.03, ctx.sampleRate), data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i += 1) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+    const band = ctx.createBiquadFilter(), ng = ctx.createGain();
+    band.type = 'bandpass'; band.frequency.value = freq * 3; band.Q.value = 2;
+    ng.gain.value = gain * 0.6;
+    noise.buffer = buf; noise.connect(band).connect(ng).connect(ctx.destination);
+    noise.start(when);
+  };
+  const playSlabs = () => {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === 'suspended') audio.resume();
+      const base = 196 * 2 ** (Math.floor(Math.random() * 5) / 12);  // tonalidad distinta cada vez
+      const now = audio.currentTime + 0.12;
+      for (let column = 0; column < 7; column += 1) {
+        const note = SCALE[Math.floor(Math.random() * SCALE.length)];
+        tok(audio, now + column * 0.035 + Math.random() * 0.01, base * 2 ** (note / 12), 0.16);
+      }
+      // el golpe final, más grave, cuando cae la última columna
+      tok(audio, now + 7 * 0.035 + 0.06, base / 2, 0.22);
+    } catch { /* sin audio no pasa nada: los bloques se arman igual */ }
+  };
+  if (slabs) { drawSlabs(); slabs.addEventListener('click', () => { drawSlabs(); playSlabs(); }); }
 })();
